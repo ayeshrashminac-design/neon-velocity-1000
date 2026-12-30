@@ -143,3 +143,32 @@ a clear corridor of wingspan + 1.8 m around the safe lane at every rock,
 a largest visual gap of at least wingspan + 2.0 m at every rock
 cross-section, and rocks at least 16 m apart longitudinally so no wall
 or impossible S-turn can form at boost speed.
+
+## Advanced graphics & VFX
+
+Custom shaders for the sky (aurora bands over the dusk desert), exhaust
+trails (soft-edged, flickering core), waterfall streaks and flowing
+river sheen; baked vertex AO on terrain creases/track edges; higher-
+fidelity procedural models (jet nozzle petals/intake centre-bodies/
+canopy frame/wing fences, segmented arch voussoirs, tiered conifers,
+mid-ground crystal/mesa/moss-rock props, gradient parallax ridges);
+fake-bloom additive glow on edge bars, arch trim, boost cells, moons/
+sun and engine nozzles, plus an engine point light and under-glow.
+
+Pooled VFX (no per-frame allocation, large soft sprites only — no
+speckle): dust wake behind the jet, boost shockwave rings from the
+nozzles, near-miss wind streaks + ring, hit spark/smoke burst, boost-
+cell collection burst with HUD flash, sector-transition colour wash,
+arch-pass trim flare, and a GO ring pulse. Particle/ring counts and
+glow strength scale with the adaptive quality tier (reduced on the
+low tier), so phone frame rates stay protected.
+
+Responsive on every device: fluid `clamp()`/`vmin` HUD scaling with
+safe-area insets, breakpoints for small phones, tablets and near-square
+foldables, and camera framing that blends continuously by aspect ratio.
+Quality scaling is deliberately gentle — VFX counts trim first, then fog,
+and only then pixel ratio in small steps with a high floor, with slow
+hysteresis so quality does not visibly yo-yo on mobile. A plain
+rounded-corner outline fullscreen button (top-right, near pause) toggles
+fullscreen where supported, with an add-to-home-screen hint fallback on
+iOS Safari.
