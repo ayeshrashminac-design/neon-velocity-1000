@@ -1,1 +1,100 @@
-# neon-velocity-1000
+# NEON VELOCITY 1000
+
+The 1,000 km/h endless racer — a browser-playable 3D hover-jet game.
+Pilot a futuristic jet with three long exhaust trails down a smooth,
+endless dirt track that cycles through three sectors forever:
+
+1. **IRON BREEZE** — alien dusk desert, purple sky, twin moons, rock
+   spires, crashed wreckage and stone gate arches.
+2. **THE CORK** — a bright orange canyon with layered rock walls and
+   arches over the track.
+3. **BRAIDED RIVER** — green pine forest with a river running beside
+   the track and waterfalls on the cliffs.
+
+Minimal HUD: score/combo and pace delta top-left, sector name with a
+thin progress line and distance top-centre, race time top-right, hull
+bottom-left, and a huge speed readout with the boost meter bottom-right.
+
+Everything is procedural — no external models or textures. All code is
+original. The only dependency is [Three.js](https://threejs.org/)
+(r160, pinned) loaded from the jsDelivr CDN via an import map, so the
+game needs an internet connection on first load. To make it fully
+offline/self-contained, download `three.module.js` and
+`examples/jsm/utils/BufferGeometryUtils.js` into the repo and point the
+import map in `index.html` at the local copies.
+
+## How to play
+
+- Speed builds on its own toward cruise (~650 km/h). **Boost** to push
+  past 1,000 km/h; boosting drains the boost meter, which refills over
+  time, from near misses, and from rare cyan **boost cells**.
+- Thread past track rocks closely for **near-miss combo** bonuses
+  (orange chevrons on the dirt warn you a rock is coming). There is
+  always a clear safe line — obstacles are placed fairly.
+- Hitting a rock damages your **hull** and kills your speed. Hull
+  slowly repairs if you avoid further hits. At 0% hull the run ends.
+- Your best distance and score are saved in `localStorage` on the
+  device.
+
+### Controls
+
+| Action | Keyboard | Touch |
+| --- | --- | --- |
+| Steer | `A`/`D` or `◀`/`▶` | Drag left/right, or hold the left/right half of the screen |
+| Boost | `Shift` or `Space` | Hold the **BOOST** button |
+| Brake | `S` or `▼` | Hold the **BRAKE** button |
+| Pause | `P` or `Esc` | `❚❚` button |
+| Mute | `M` | Speaker button |
+| Start / restart | `Enter` | On-screen button |
+
+Works in portrait and landscape; the HUD is responsive and respects
+device safe areas. Sound (procedural WebAudio engine/boost/crash) only
+starts after you tap Start, and can be muted any time.
+
+## Play it on GitHub Pages
+
+This repo is a static site — `index.html` at the root is the whole game.
+
+Repo → **Settings → Pages** → *Build and deployment* → Source:
+**Deploy from a branch** → Branch: `main`, folder `/ (root)` → Save.
+The game appears at `https://<username>.github.io/<repo>/` within a
+minute or two. (GitHub Pages from a private repo needs a paid plan;
+on the free plan, make the repo public first.)
+
+## Run locally
+
+Any static server works (ES modules need `http://`, not `file://`):
+
+```bash
+python3 -m http.server 8000
+# open http://localhost:8000
+```
+
+Debug URL parameters (handy for screenshots/testing):
+`?autostart=1` skips the title screen, `?s=1300` starts 1,300 m in
+(e.g. inside THE CORK; `?s=2500` for BRAIDED RIVER), `?boost=1`
+holds boost, `?speed=980` starts at that speed, `?ff=4` fast-forwards
+game time. They can be combined: `?autostart=1&s=2500&boost=1&speed=980`.
+
+## Tech & performance notes
+
+Built mobile-first, in a single `index.html`:
+
+- **Capped pixel ratio** (≤1.5 desktop, ≤1.25 on small screens) with an
+  adaptive step-down if frame times stay high.
+- **No shadow maps** — fake blob shadow under the jet, hemisphere +
+  directional lighting, flat-shaded low-poly props.
+- **Streamed, recycled world**: the track is an analytic smooth curve;
+  14 terrain chunks in a ring are rebuilt ahead of you and reused
+  behind you, so nothing accumulates and there are no seams or gaps.
+- **Instancing everywhere**: rock spires, pine trees, shrubs, arches,
+  wreckage, waterfalls, obstacles, warning markers and boost cells are
+  each a single `InstancedMesh` (roughly 50 draw calls total).
+- **Smooth colour-blended terrain** with low-frequency variation only —
+  no noise textures, no speckle, no world particles. The only effects
+  are the three exhaust-trail ribbons and subtle speed lines at boost.
+- **No heavy postprocessing** — just ACES tone mapping and fog; the sky
+  is a two-colour gradient shader.
+- Deterministic per-chunk seeding, so the world is consistent as
+  chunks recycle; obstacles are capped at two per 40 m chunk with a
+  guaranteed gap, and boost cells are deliberately rare.
