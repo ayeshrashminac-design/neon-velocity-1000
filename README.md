@@ -91,6 +91,11 @@ Built mobile-first, in a single `index.html`:
   adaptive step-down if frame times stay high.
 - **No shadow maps** — fake blob shadow under the jet, hemisphere +
   directional lighting, flat-shaded low-poly props.
+- **Fixed-step physics** (120 Hz substeps): inertial lateral steering
+  with speed-sensitive authority and a soft track edge, acceleration /
+  boost-surge / brake curves with aero drag, bounce-away rock impacts,
+  hover-suspension spring, and a spring-damped chase camera — the same
+  feel at 30, 60 or 120 fps.
 - **Streamed, recycled world**: the track is an analytic smooth curve;
   14 terrain chunks in a ring are rebuilt ahead of you and reused
   behind you, so nothing accumulates and there are no seams or gaps.
