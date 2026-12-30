@@ -14,6 +14,12 @@ endless dirt track that cycles through three sectors forever:
 Minimal HUD: score/combo and pace delta top-left, sector name with a
 thin progress line and distance top-centre, race time top-right, hull
 bottom-left, and a huge speed readout with the boost meter bottom-right.
+Polish pass: 3-2-1-GO countdown with beeps, sector-change banners,
+near-miss popups with a whoosh, combo pop animation, low-hull warning
+pulse, speed readout that heats up amber near 1,000 km/h, blinking
+navigation lights and pulsing engine glow on the jet, longer/brighter
+exhaust trails on boost, glowing track-edge bars and arch trim, and a
+three-stop sky gradient with sun/moon glow per biome.
 
 Everything is procedural — no external models or textures. All code is
 original. The only dependency is [Three.js](https://threejs.org/)
@@ -71,7 +77,8 @@ python3 -m http.server 8000
 ```
 
 Debug URL parameters (handy for screenshots/testing):
-`?autostart=1` skips the title screen, `?s=1300` starts 1,300 m in
+`?autostart=1` skips the title screen, `?countdown=0` skips the
+3-2-1-GO countdown, `?s=1300` starts 1,300 m in
 (e.g. inside THE CORK; `?s=2500` for BRAIDED RIVER), `?boost=1`
 holds boost, `?speed=980` starts at that speed, `?ff=4` fast-forwards
 game time. They can be combined: `?autostart=1&s=2500&boost=1&speed=980`.
