@@ -118,3 +118,13 @@ Built mobile-first, in a single `index.html`:
 - Deterministic per-chunk seeding, so the world is consistent as
   chunks recycle; obstacles are capped at two per 40 m chunk with a
   guaranteed gap, and boost cells are deliberately rare.
+## Dimensions (metres)
+
+One consistent scale system (`DIM` in `index.html`): track 17.2 m between
+edge bars with a flat dirt bed to ±9.5 m; jet 5.4 m wingspan × 8.2 m long,
+hovering with its belly ~0.55 m over the dirt; obstacle rocks 2.0–2.8 m
+wide and 1.9–2.7 m tall with collision matched to the visual mesh and the
+jet's plan shape (nose/engines/wings); arch gates 17.4 m inner width with
+8.7 m clearance. The jet centre is soft-limited to ±5.7 m so a wingtip
+always stays inside the edge bars, and every obstacle leaves a safe gap
+wider than the wingspan.

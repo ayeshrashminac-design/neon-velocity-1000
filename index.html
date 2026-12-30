@@ -307,6 +307,20 @@ function noise2(x,y){ const ix=Math.floor(x), iy=Math.floor(y), fx=x-ix, fy=y-iy
 const SECTOR_LEN = 1200;              // metres of track per biome
 const CYCLE = SECTOR_LEN*3;
 const SECTORS = ['IRON BREEZE','THE CORK','BRAIDED RIVER'];
+/* ---- DIMENSION SYSTEM (metres, one consistent scale) ----
+   Track: 17.2 m between edge bars (half 8.6), flat dirt to |lat| 9.5,
+          shoulder band 8.6-10.2, terrain rises beyond 9.5.
+   Jet:   wingspan 5.4 (31% of track width), length 8.2, height ~2.3
+          incl. hover (belly 0.55 above dirt, fin top 2.3).
+          Centre may use |lat| <= 5.7 soft / 6.15 hard, so a wingtip
+          (half-span 2.7) stays inside the edge bars.
+   Rocks: 2.0-2.8 wide, 1.9-2.7 tall; collision uses the visual
+          half-width + the jet's plan-shape half-width at that point
+          (nose 0.7 / engines 1.6 / wings 2.7), never a point jet.
+   Arch:  inner width 17.4, clearance 8.7 (big arch 20.5 / 10.3).
+   Cell:  1.5 wide, 2.0 tall, centre 1.35 up. Marker = rock width. */
+const DIM = { trackHalf:8.6, flatHalf:9.5, jetSpan:5.4, jetHalfSpan:2.7,
+              jetLength:8.2, hover:1.12, centreSoft:5.7, centreHard:6.15 };
 const centerX  = s => 16*Math.sin(s*0.0038) + 9*Math.sin(s*0.0091+1.7) + 4*Math.sin(s*0.021+0.5);
 const centerDX = s => 16*0.0038*Math.cos(s*0.0038) + 9*0.0091*Math.cos(s*0.0091+1.7) + 4*0.021*Math.cos(s*0.021+0.5);
 const elev     = s => 4*Math.sin(s*0.0016) + 2.5*Math.sin(s*0.0043+2.0);
@@ -366,15 +380,15 @@ function blendedPalette(w){
 
 function terrainH(s, lat, w){
   const base = elev(s), a = Math.abs(lat);
-  if (a < 8) return base;
+  if (a < DIM.flatHalf) return base;
   w = w || biomeWeights(s);
-  const side = a-8;
+  const side = a-DIM.flatHalf;
   const wallH = w[0]*11 + w[1]*30 + w[2]*16;
   const n = 0.65 + 0.7*noise2(s*0.008, lat>0?3.7:9.1);
   let h = base + Math.pow(Math.min(side,55)/30, 1.7)*wallH*n
         + noise2(s*0.015+10, lat*0.03)*Math.min(side,14)*0.35*(w[0]+w[2]+0.25*w[1]);
-  h = base + (h-base)*smoothstep(8,15,a);
-  if (w[2]>0.01 && lat>8){
+  h = base + (h-base)*smoothstep(DIM.flatHalf,16.5,a);
+  if (w[2]>0.01 && lat>DIM.flatHalf){
     const rl = riverLat(s), d = lat-rl;
     h -= 3.4*w[2]*Math.exp(-(d*d)/18);
     h = Math.max(h, base-2.4);
@@ -385,10 +399,10 @@ const _c = new THREE.Color(), _c2 = new THREE.Color();
 function terrainColor(s, lat, h, pal, w, out){
   const a = Math.abs(lat), base = elev(s);
   out.copy(pal.dirt);
-  out.lerp(pal.edge, smoothstep(6.5,9,a));
-  const shoulder = smoothstep(7.3,7.9,a)*(1-smoothstep(8.6,9.6,a));
+  out.lerp(pal.edge, smoothstep(7.8,10.2,a));
+  const shoulder = smoothstep(8.6,9.2,a)*(1-smoothstep(9.8,10.8,a));
   if (shoulder>0) out.multiplyScalar(1-0.22*shoulder);   // defined track shoulder band
-  out.lerp(pal.ground, smoothstep(9,13.5,a));
+  out.lerp(pal.ground, smoothstep(10.5,15,a));
   const rockF = smoothstep(5,16,h-base);
   if (rockF>0){
     _c.copy(pal.rock);
@@ -397,9 +411,9 @@ function terrainColor(s, lat, h, pal, w, out){
     out.lerp(_c, rockF);
   }
   // subtle glowing track edge line, strongest at dusk
-  const edgeLine = Math.exp(-Math.pow(a-7.05,2)/0.08);
+  const edgeLine = Math.exp(-Math.pow(a-DIM.trackHalf,2)/0.08);
   if (edgeLine>0.02){ _c2.setRGB(0.35,0.85,1.0); out.lerp(_c2, edgeLine*(0.18+0.4*w[0])); }
-  if (w[2]>0.01 && lat>8){
+  if (w[2]>0.01 && lat>DIM.flatHalf){
     const d = lat-riverLat(s);
     out.lerp(pal.river, Math.exp(-(d*d)/10)*w[2]*0.92);
   }
@@ -469,7 +483,7 @@ const moonGlow = disc(64, 0xb79aff), sunGlow = disc(86, 0xffd9a0);
 
 /* ---------------- terrain chunks (recycled ring) ---------------- */
 const CHUNK = 40, NCH = 14, ROWS = 9;
-const LATS = [-70,-46,-32,-22,-16,-12,-9.5,-7.6,-7.0,-5,-2.5,0,2.5,5,7.0,7.6,9.5,12,16,22,32,46,70];
+const LATS = [-70,-46,-32,-22,-16,-12.5,-10.5,-9.3,-8.6,-6,-3,0,3,6,8.6,9.3,10.5,12.5,16,22,32,46,70];
 const COLS = LATS.length;
 const terrainMat = new THREE.MeshLambertMaterial({ vertexColors:true });
 const chunkMeshes = [], chunkIndex = new Array(NCH).fill(null);
@@ -579,7 +593,7 @@ function makeInstanced(geo, mat, per){
 const spires  = makeInstanced(spireGeo(), new THREE.MeshLambertMaterial({ flatShading:true }), PER.spire);
 const trees   = makeInstanced(treeGeo(),  new THREE.MeshLambertMaterial({ vertexColors:true, flatShading:true }), PER.tree);
 const shrubs  = makeInstanced(new THREE.IcosahedronGeometry(1,1), new THREE.MeshLambertMaterial({ flatShading:true }), PER.shrub);
-const arches  = makeInstanced(new THREE.TorusGeometry(11,1.6,7,16,Math.PI),
+const arches  = makeInstanced(new THREE.TorusGeometry(10.2,1.5,7,16,Math.PI),
                               new THREE.MeshLambertMaterial({ flatShading:true }), PER.arch);
 const wrecks  = makeInstanced(wreckGeo(), new THREE.MeshLambertMaterial({ vertexColors:true, flatShading:true }), PER.wreck);
 const falls   = makeInstanced(waterfallGeo(),
@@ -593,9 +607,9 @@ const markers = makeInstanced(markerGeo(),
 const cells   = makeInstanced(new THREE.OctahedronGeometry(0.85),
                 new THREE.MeshBasicMaterial({ color:0x7feaff }), PER.cell);
 /* long track-edge bars (continuous lines, never dots) + glowing arch trim */
-const edgeBars = makeInstanced(new THREE.BoxGeometry(0.26,0.12,19.8),
+const edgeBars = makeInstanced(new THREE.BoxGeometry(0.3,0.14,19.8),
                 new THREE.MeshBasicMaterial({ color:0xffffff }), PER.edge);
-const archTrim = makeInstanced(new THREE.TorusGeometry(9.35,0.34,6,20,Math.PI),
+const archTrim = makeInstanced(new THREE.TorusGeometry(8.7,0.32,6,20,Math.PI),
                 new THREE.MeshBasicMaterial({ color:0xffffff }), PER.arch);
 
 const obstacleRecs = new Array(NCH*PER.obstacle).fill(null);
@@ -622,7 +636,7 @@ function assignChunk(slot, k){
     const id = slot*PER.spire+i, s = s0 + r()*CHUNK;
     const showP = w[0]*0.95 + w[1]*0.55 + w[2]*0.15;
     if (r() > showP){ spires.setMatrixAt(id, ZERO_M); continue; }
-    const side = r()<0.5?-1:1, lat = side*(14.5 + r()*32);
+    const side = r()<0.5?-1:1, lat = side*(16 + r()*32);
     const hgt = (w[1]>0.5? 13:8) + r()*15, rad = 2.0 + r()*2.6;
     setInst(spires, id, centerX(s)+lat, terrainH(s,lat)-2.4, -s, r()*Math.PI*2, rad, hgt, rad);
     _col.setHSL(0.05+r()*0.05, 0.34+r()*0.22, 0.3+r()*0.2);
@@ -634,7 +648,7 @@ function assignChunk(slot, k){
     const id = slot*PER.tree+i, s = s0 + r()*CHUNK;
     if (r() > w[2]*0.98){ trees.setMatrixAt(id, ZERO_M); continue; }
     const side = r()<0.5?-1:1;
-    let lat = side*(11 + r()*32);
+    let lat = side*(13 + r()*32);
     if (lat>0 && Math.abs(lat-riverLat(s))<5) lat += 8;   // keep out of the river
     const sc = 0.85 + r()*0.95;
     setInst(trees, id, centerX(s)+lat, terrainH(s,lat)-0.45, -s, r()*Math.PI*2, sc, sc*(0.9+r()*0.4), sc);
@@ -643,7 +657,7 @@ function assignChunk(slot, k){
   for (let i=0;i<PER.shrub;i++){
     const id = slot*PER.shrub+i, s = s0 + r()*CHUNK;
     if (r() > (w[0]+w[1])*0.8 + w[2]*0.25){ shrubs.setMatrixAt(id, ZERO_M); continue; }
-    const side = r()<0.5?-1:1, lat = side*(10 + r()*20), sc = 0.5+r()*0.9;
+    const side = r()<0.5?-1:1, lat = side*(11.5 + r()*20), sc = 0.5+r()*0.9;
     setInst(shrubs, id, centerX(s)+lat, terrainH(s,lat)+sc*0.25, -s, r()*Math.PI*2, sc, sc*0.55, sc);
     _col.setHSL(w[0]>0.5?0.13:0.22, 0.32, 0.2+r()*0.12); shrubs.setColorAt(id,_col);
   }
@@ -652,7 +666,7 @@ function assignChunk(slot, k){
     const id = slot*PER.arch;
     if ((w[0]+w[1])>0.45 && r()<0.17){
       const s = s0 + 10 + r()*20, big = w[0]>0.6 && r()<0.5;
-      const sc = big?1.3:1.0;
+      const sc = big?1.18:1.0;
       setInst(arches, id, centerX(s), elev(s)-0.4, -s, yawAt(s), sc, sc, sc);
       _col.setHSL(0.05, 0.3, big?0.2:0.3+r()*0.12); arches.setColorAt(id,_col);
       setInst(archTrim, id, centerX(s), elev(s)-0.4, -s, yawAt(s), sc, sc, sc);
@@ -664,7 +678,7 @@ function assignChunk(slot, k){
     const id = slot*PER.wreck;
     if (w[0]>0.5 && r()<0.24){
       const s = s0 + r()*CHUNK, side = r()<0.5?-1:1, lat = side*(13+r()*9);
-      const sc = 0.9+r()*0.9;
+      const sc = 0.85+r()*0.5;
       setInst(wrecks, id, centerX(s)+lat, terrainH(s,lat)+0.2, -s, r()*Math.PI*2, sc,sc,sc, 0, (r()-0.5)*0.3);
     } else wrecks.setMatrixAt(id, ZERO_M);
   }
@@ -687,15 +701,15 @@ function assignChunk(slot, k){
         obstacleRecs[id]=null; continue;
       }
       const s = s0 + (nObs===2 ? (i===0?9+r()*6:26+r()*6) : 8+r()*24);
-      let lat = (r()*2-1)*4.6;
-      if (i===1 && Math.abs(lat-firstLat)<4.6) lat = firstLat + (firstLat>0?-5.4:5.4);
-      lat = clamp(lat,-5.2,5.2); if (i===0) firstLat=lat;
-      const sc = 0.95+r()*0.5;
-      setInst(obstacles, id, centerX(s)+lat, elev(s)+0.75*sc, -s, r()*Math.PI*2, sc, sc*0.82, sc);
+      let lat = (r()*2-1)*4.3;
+      if (i===1 && Math.abs(lat-firstLat)<4.8) lat = firstLat + (firstLat>0?-5.6:5.6);
+      lat = clamp(lat,-4.3,4.3); if (i===0) firstLat=lat;
+      const sc = 0.85+r()*0.35;   // rock 2.0-2.8 wide, 1.9-2.7 tall
+      setInst(obstacles, id, centerX(s)+lat, elev(s)+0.9*sc, -s, r()*Math.PI*2, sc, sc*1.15, sc);
       _col.setHSL(0.06+r()*0.04, 0.22+r()*0.2, 0.26+r()*0.14); obstacles.setColorAt(id,_col);
-      const ms = s-17;                    // warning chevron well before the rock
-      setInst(markers, mid, centerX(ms)+lat, elev(ms)+0.08, -ms, yawAt(ms), 0.85,1,0.85);
-      obstacleRecs[id] = { s, lat, radius:1.25*sc, passed:false, hit:false };
+      const ms = s-26;                    // warning chevron ~0.6s before the rock at boost
+      setInst(markers, mid, centerX(ms)+lat, elev(ms)+0.08, -ms, yawAt(ms), 1.03*sc,1,1.15);
+      obstacleRecs[id] = { s, lat, radius:1.18*sc, top:2.26*sc, passed:false, hit:false };
     }
   }
   /* boost cells: rare on purpose */
@@ -704,7 +718,7 @@ function assignChunk(slot, k){
     if (r()<0.16 && sMid>200){
       const s = s0 + 6 + r()*28, lat = (r()*2-1)*4.4;
       cellRecs[id] = { s, lat, taken:false };
-      setInst(cells, id, centerX(s)+lat, elev(s)+1.5, -s, 0, 1,1.35,1);
+      setInst(cells, id, centerX(s)+lat, elev(s)+1.35, -s, 0, 0.9,1.2,0.9);
     } else { cells.setMatrixAt(id, ZERO_M); cellRecs[id]=null; }
   }
   /* track-edge bars: two long segments per side per chunk */
@@ -712,7 +726,7 @@ function assignChunk(slot, k){
     const id = slot*PER.edge+i;
     const side = i%2===0?-1:1, seg = i<2?0:1;
     const s = s0 + 10 + seg*20;
-    setInst(edgeBars, id, centerX(s)+side*7.35, elev(s)+0.07, -s, yawAt(s), 1,1,1);
+    setInst(edgeBars, id, centerX(s)+side*DIM.trackHalf, elev(s)+0.07, -s, yawAt(s), 1,1,1);
     _col.setRGB(0.4,0.88,1.0).multiplyScalar(0.2+0.42*w[0]+0.14*w[2]);
     if (w[1]>0.6) _col.setRGB(1.0,0.72,0.42).multiplyScalar(0.5);
     edgeBars.setColorAt(id,_col);
@@ -760,14 +774,14 @@ const jetFx = { glows:[], halos:[], lights:[] };
   add(new THREE.BoxGeometry(0.1,1.05,1.15), red, -0.52,0.62,1.55, -0.25,0, 0.42);   // tail fins
   add(new THREE.BoxGeometry(0.1,1.05,1.15), red,  0.52,0.62,1.55, -0.25,0,-0.42);
   for (const sx of [-1.38,1.38]){                                            // wing engines
-    add(new THREE.CylinderGeometry(0.34,0.38,1.7,12), dark, sx,-0.12,1.25, Math.PI/2,0,0);
+    add(new THREE.CylinderGeometry(0.34,0.38,1.25,12), dark, sx,-0.12,1.25, Math.PI/2,0,0);
     jetFx.glows.push(add(new THREE.CircleGeometry(0.29,14), glow, sx,-0.12,2.11));
     const halo=add(new THREE.CircleGeometry(0.52,16),
       new THREE.MeshBasicMaterial({ color:0x66ccff, transparent:true, opacity:0.32,
         blending:THREE.AdditiveBlending, depthWrite:false }), sx,-0.12,2.13);
     jetFx.halos.push(halo);
   }
-  add(new THREE.CylinderGeometry(0.43,0.47,1.9,14), dark, 0,0,1.3, Math.PI/2,0,0);  // centre engine
+  add(new THREE.CylinderGeometry(0.43,0.47,1.4,14), dark, 0,0,1.3, Math.PI/2,0,0);  // centre engine
   jetFx.glows.push(add(new THREE.CircleGeometry(0.37,16), glow, 0,0,2.26));
   jetFx.halos.push(add(new THREE.CircleGeometry(0.66,18),
     new THREE.MeshBasicMaterial({ color:0x66ccff, transparent:true, opacity:0.32,
@@ -779,12 +793,12 @@ const jetFx = { glows:[], halos:[], lights:[] };
     new THREE.MeshBasicMaterial({ color:0x33ff88 }),  2.78,0.3,1.68));
   jetFx.lights.push(add(new THREE.SphereGeometry(0.1,10,8),
     new THREE.MeshBasicMaterial({ color:0xffffff }), 0,0.62,2.05));
-  jet.scale.setScalar(1.12);
+  jet.scale.set(0.97,1.02,1.44);   // span 5.4 m, length 8.2 m (was ~6.2 x 6.4 stubby)
 }
 /* fake blob shadow (no shadow maps) */
 const blob = new THREE.Mesh(new THREE.CircleGeometry(2.3,20),
   new THREE.MeshBasicMaterial({ color:0x000000, transparent:true, opacity:0.32, depthWrite:false }));
-blob.rotation.x = -Math.PI/2; scene.add(blob);
+blob.rotation.x = -Math.PI/2; blob.scale.set(1.25,1.8,1); scene.add(blob); // 5.8 x 8.3 footprint
 
 /* ---------------- exhaust trails (smooth ribbons) ---------------- */
 class Trail {
@@ -957,7 +971,7 @@ function resetRun(){
   S.lastSectorIdx=sectorInfo(S.d).idx; S.invuln=0; S.shake=0; S.flash=0;
   S.sinceHit=99; S.overTimer=0;
   S.steerSm=0; S.latAcc=0; S.longAcc=0; S.prevSpeed=S.speed;
-  S.hoverY=0; S.hoverVel=0; S.scrape=0; camLat=0; camLatVel=0; camBack=11.5;
+  S.hoverY=0; S.hoverVel=0; S.scrape=0; camLat=0; camLatVel=0; camBack=11.0;
   chunkIndex.fill(null);
   updateChunks(S.d);
   for (const t of trails) t.reset();
@@ -1190,7 +1204,7 @@ function step(dt){
   const latAccelMax = 44 - 14*sn;              // m/s^2 of lateral push
   const latDamp = 5.2 - 0.6*sn;                // terminal latVel ~8.5 -> ~6.5 m/s
   let latAcc = S.steerSm*latAccelMax - latDamp*S.latVel;
-  const EDGE=5.3, over=Math.abs(S.lat)-EDGE;  // soft wall, not a hard clamp
+  const EDGE=DIM.centreSoft, over=Math.abs(S.lat)-EDGE;  // wingtip stays inside edge bars
   S.scrape=0;
   if (over>0){
     latAcc -= Math.sign(S.lat)*(over*62 + Math.max(0,S.latVel*Math.sign(S.lat))*6.5);
@@ -1199,7 +1213,7 @@ function step(dt){
   S.latAcc += (latAcc-S.latAcc)*(1-Math.exp(-14*dt));
   S.latVel += latAcc*dt;
   S.lat += S.latVel*dt;
-  if (Math.abs(S.lat)>6.7){ S.lat=Math.sign(S.lat)*6.7; S.latVel*=-0.22; } // last-resort guard
+  if (Math.abs(S.lat)>DIM.centreHard){ S.lat=Math.sign(S.lat)*DIM.centreHard; S.latVel*=-0.22; } // last-resort guard
   /* hover suspension spring (hits/steering load feed it) */
   const hoverAcc = -58*S.hoverY - 9.5*S.hoverVel - S.latAcc*0.012;
   S.hoverVel += hoverAcc*dt; S.hoverY = clamp(S.hoverY + S.hoverVel*dt,-0.55,0.8);
@@ -1215,7 +1229,12 @@ function step(dt){
     if (!rec || rec.passed) continue;
     if (rec.s < prevD-4){ rec.passed=true; continue; }
     const latDiff = Math.abs(rec.lat - S.lat);
-    if (!rec.hit && S.invuln<=0 && Math.abs(rec.s-S.d)<1.5 && latDiff < rec.radius+0.4){
+    const ds = rec.s - S.d;   // >0 rock ahead of jet centre
+    /* jet plan-shape half-width at the rock's longitudinal position:
+       nose 0.7, fuselage/engines 1.6, wings 2.7 (= DIM.jetHalfSpan) */
+    const jetHalf = ds>2.2 ? 0.7 : ds>-0.6 ? 1.6 : DIM.jetHalfSpan;
+    const hitLat = rec.radius*0.85 + jetHalf;  // 0.85: dodecahedron taper at wing height
+    if (!rec.hit && S.invuln<=0 && ds<4.8 && ds>-3.4 && latDiff < hitLat){
       rec.hit=true; rec.passed=true;
       S.hull -= 9 + S.speed/140;
       const away = S.lat>=rec.lat ? 1 : -1;    // bounce/slide away from the rock
@@ -1228,7 +1247,7 @@ function step(dt){
       if (S.hull<=0){ S.hull=0; gameOver(); }
     } else if (prevD < rec.s && S.d >= rec.s){
       rec.passed=true;
-      if (!rec.hit && latDiff>=rec.radius+0.4 && latDiff<3.6 && S.speed>480){
+      if (!rec.hit && latDiff>=rec.radius*0.85+DIM.jetHalfSpan && latDiff<rec.radius*0.85+DIM.jetHalfSpan+1.7 && S.speed>480){
         S.combo=Math.min(8,S.combo+1); S.comboTimer=4;
         const bonus=100*S.combo; S.score+=bonus;
         S.boost=Math.min(100,S.boost+6);
@@ -1253,13 +1272,13 @@ function step(dt){
 
 /* ---------------- presentation ---------------- */
 const _right=new THREE.Vector3(), _upv=new THREE.Vector3(), _fwd=new THREE.Vector3();
-let camLat=0, camLatVel=0, camBack=11.5, camH=4.35, elapsed=0;
+let camLat=0, camLatVel=0, camBack=11.0, camH=4.2, elapsed=0;
 function present(dt){
   const d=S.d, w=biomeWeights(d), pal=blendedPalette(w);
   const baseY=elev(d), cx=centerX(d);
   const bob=S.hoverY + Math.sin(elapsed*2.4)*0.05 + Math.sin(elapsed*5.1)*0.018;
 
-  jet.position.set(cx+S.lat, baseY+1.22+bob, -d);
+  jet.position.set(cx+S.lat, baseY+DIM.hover+bob, -d);
   jet.rotation.y = yawAt(d) - S.latVel*0.013 - S.latAcc*0.0016;
   const bankTarget = clamp(-S.latAcc*0.0105 - S.latVel*0.017,-0.66,0.66) + (S.mode==='over'?Math.sin(elapsed*3)*0.4:0);
   S.bank += (bankTarget-S.bank)*(1-Math.exp(-6*dt));
@@ -1287,9 +1306,9 @@ function present(dt){
   camLatVel += camAcc*dt; camLat += camLatVel*dt;
   /* portrait: pull back + up so jet, track and obstacles ahead all read;
      short landscape: slightly closer/lower so the jet is not lost */
-  const backTarget = (portrait?16.5:shortLand?10.8:11.5) + S.boostF*1.6;
+  const backTarget = (portrait?17.5:shortLand?10.4:11.0) + S.boostF*1.6;
   camBack += (backTarget-camBack)*(1-Math.exp(-2.6*dt));
-  const hTarget = portrait?6.1:shortLand?4.0:4.35;
+  const hTarget = portrait?6.0:shortLand?3.9:4.2;
   camH += (hTarget-camH)*(1-Math.exp(-2.6*dt));
   const camD=d-camBack;
   S.shake=Math.max(0,S.shake-dt*2.2);
@@ -1297,7 +1316,7 @@ function present(dt){
   const shx=(Math.random()-0.5)*S.shake*0.55 + Math.sin(elapsed*43)*boostShake,
         shy=(Math.random()-0.5)*S.shake*0.4 + Math.cos(elapsed*37)*boostShake*0.7;
   camera.position.set(centerX(camD)+camLat+shx, elev(camD)+camH+bob*0.5+shy, -camD);
-  camera.lookAt(cx+S.lat*0.85, baseY+(portrait?1.45:1.7), -(d+(portrait?26:20)));
+  camera.lookAt(cx+S.lat*0.85, baseY+(portrait?1.4:1.55), -(d+(portrait?28:22)));
   /* portrait gets a wider vertical FOV to compensate the narrow width */
   const targetFov = (portrait?75:shortLand?64:66) + (portrait?10:13)*Math.pow(clamp(S.speed/1015,0,1),1.6);
   S.fov += (targetFov-S.fov)*(1-Math.exp(-3*dt));
@@ -1359,8 +1378,8 @@ function present(dt){
     const rec=cellRecs[i];
     if (!rec || rec.taken || Math.abs(rec.s-d)>170) continue;
     setInst(cells,i, centerX(rec.s)+rec.lat,
-      elev(rec.s)+1.5+Math.sin(elapsed*3+rec.s)*0.28, -rec.s,
-      elapsed*2.4+rec.s, 1,1.35,1);
+      elev(rec.s)+1.35+Math.sin(elapsed*3+rec.s)*0.28, -rec.s,
+      elapsed*2.4+rec.s, 0.9,1.2,0.9);
     cellsDirty=true;
   }
   if (cellsDirty) cells.instanceMatrix.needsUpdate=true;
@@ -1454,7 +1473,7 @@ if (params.get('autostart')==='1') startGame();
 requestAnimationFrame(loop);
 
 /* small hook for automated smoke tests */
-window.__nv1000 = { state:S, start:startGame,
+window.__nv1000 = { state:S, start:startGame, dims:DIM, jetBox:()=>{const b=new THREE.Box3().setFromObject(jet);const v=new THREE.Vector3();b.getSize(v);return {x:+v.x.toFixed(2),y:+v.y.toFixed(2),z:+v.z.toFixed(2)};},
   obstacles:()=>obstacleRecs.filter(r=>r&&!r.passed).map(r=>({s:Math.round(r.s),lat:+r.lat.toFixed(2)})),
   advance:(seconds,render=true)=>{ const n=Math.round(seconds*60);
     for (let i=0;i<n && S.mode==='playing';i++) step(1/60);
