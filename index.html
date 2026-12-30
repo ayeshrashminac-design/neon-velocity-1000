@@ -337,17 +337,52 @@ const SECTORS = ['IRON BREEZE','THE CORK','BRAIDED RIVER'];
 /* ---- DIMENSION SYSTEM (metres, one consistent scale) ----
    Track: 17.2 m between edge bars (half 8.6), flat dirt to |lat| 9.5,
           shoulder band 8.6-10.2, terrain rises beyond 9.5.
-   Jet:   wingspan 5.4 (31% of track width), length 8.2, height ~2.3
-          incl. hover (belly 0.55 above dirt, fin top 2.3).
-          Centre may use |lat| <= 5.7 soft / 6.15 hard, so a wingtip
-          (half-span 2.7) stays inside the edge bars.
-   Rocks: 2.0-2.8 wide, 1.9-2.7 tall; collision uses the visual
+   Jet:   wingspan 4.7 (27% of track width, reduced from 5.4 so the
+          gaps between obstacles are comfortably passable), length 8.2,
+          height ~2.3 incl. hover (belly 0.55 above dirt, fin top 2.3).
+          Centre may use |lat| <= 5.9 soft / 6.2 hard, so a wingtip
+          (half-span 2.35) stays inside the edge bars.
+   Rocks: 1.7-2.9 wide, 1.9-2.7 tall; collision uses the visual
           half-width + the jet's plan-shape half-width at that point
-          (nose 0.7 / engines 1.6 / wings 2.7), never a point jet.
+          (nose 0.55 / engines 1.35 / wings 2.35), never a point jet.
+   GAP GUARANTEE: a smooth safe lane safeLat(s) (max slope 0.035 m/m,
+   so following it at boost needs only ~1.6 m/s lateral speed vs the
+   ~6.5 m/s available) always exists. Every rock centre is placed at
+   least rockCollisionHalf + jetHalfSpan + 0.9 m from the safe lane,
+   i.e. a clear corridor of jetSpan + 1.8 m around the safe lane at
+   every rock, and the largest visual gap at any rock cross-section
+   is >= jetSpan + 2.0 m. Rocks are >=16 m apart longitudinally
+   (>=0.35 s at boost) so no wall / impossible S-turn can form.
    Arch:  inner width 17.4, clearance 8.7 (big arch 20.5 / 10.3).
    Cell:  1.5 wide, 2.0 tall, centre 1.35 up. Marker = rock width. */
-const DIM = { trackHalf:8.6, flatHalf:9.5, jetSpan:5.4, jetHalfSpan:2.7,
-              jetLength:8.2, hover:1.12, centreSoft:5.7, centreHard:6.15 };
+const DIM = { trackHalf:8.6, flatHalf:9.5, jetSpan:4.7, jetHalfSpan:2.35,
+              jetLength:8.2, hover:1.12, centreSoft:5.9, centreHard:6.2,
+              rockLatMax:4.05, gapMargin:0.9 };
+const safeLat = s => 2.9*Math.sin(s*0.0105) + 1.1*Math.sin(s*0.0041+1.3);
+/* Pure deterministic obstacle plan for chunk k (also used by tests to
+   sweep thousands of chunks and assert the gap guarantee). */
+function obstaclePlan(k){
+  const s0=k*40, sMid=s0+20;
+  if (sMid<260) return [];
+  const r=rng(((k+7919)*2246822519)>>>0);
+  const diff=clamp(sMid/7000,0,1);
+  const nObs=(r()<0.45+0.25*diff)?(r()<0.08+0.16*diff?2:1):0;
+  const out=[];
+  for (let i=0;i<nObs;i++){
+    const s=s0+(nObs===2?(i===0?9+r()*4:29+r()*4):10+r()*18);
+    const sc=0.82+r()*0.3;
+    const sx=sc*(0.92+r()*0.22), sz=sc*(0.92+r()*0.22), sy=sc*1.35;
+    const radius=1.12*Math.max(sx,sz);        // visual half-width (boulder geo extent)
+    const need=radius*0.85+DIM.jetHalfSpan+DIM.gapMargin;
+    const safe=safeLat(s);
+    let side=r()<0.5?-1:1, lat=safe+side*(need+r()*0.7);
+    if (Math.abs(lat)>DIM.rockLatMax){ side=-side; lat=safe+side*(need+r()*0.7); }
+    if (Math.abs(lat)>DIM.rockLatMax) continue;   // no fair spot: skip this rock
+    out.push({ s, lat, sc, sx, sy, sz, radius, rot:r()*Math.PI*2,
+               hue:0.06+r()*0.04, sat:0.26+r()*0.2, lit:0.5+r()*0.16 });
+  }
+  return out;
+}
 const centerX  = s => 16*Math.sin(s*0.0038) + 9*Math.sin(s*0.0091+1.7) + 4*Math.sin(s*0.021+0.5);
 const centerDX = s => 16*0.0038*Math.cos(s*0.0038) + 9*0.0091*Math.cos(s*0.0091+1.7) + 4*0.021*Math.cos(s*0.021+0.5);
 const elev     = s => 4*Math.sin(s*0.0016) + 2.5*Math.sin(s*0.0043+2.0);
@@ -650,13 +685,15 @@ function strata(geo, y0, y1, dark=0.62, light=1.12){
 }
 /* rock spire: displaced cone, flat shaded */
 function spireGeo(){
-  const g = new THREE.ConeGeometry(1,1,7,3); g.translate(0,0.5,0);
+  const g = new THREE.ConeGeometry(1,1,9,4); g.translate(0,0.5,0);
   const p = g.attributes.position, r = rng(1234);
   const jitter = [];
   for (let i=0;i<p.count;i++) jitter.push(0.78+r()*0.45);
   for (let i=0;i<p.count;i++){
     const y=p.getY(i); if (y>0.02 && y<0.98){
-      p.setX(i, p.getX(i)*jitter[i]); p.setZ(i, p.getZ(i)*jitter[(i+5)%p.count]);
+      const tw=y*0.4, ct=Math.cos(tw), st=Math.sin(tw);
+      const x=p.getX(i)*jitter[i], z=p.getZ(i)*jitter[(i+5)%p.count];
+      p.setX(i, x*ct-z*st); p.setZ(i, x*st+z*ct);   // twisted strata spire
     }
   }
   g.computeVertexNormals(); return strata(g,0,1,0.5,1.18);
@@ -669,7 +706,10 @@ function treeGeo(){
     paint(xform(new THREE.ConeGeometry(1.5,2.9,8),0,3.25,0), 0x2c5e33),
     paint(xform(new THREE.ConeGeometry(1.16,2.6,8),0,4.7,0), 0x35703c),
     paint(xform(new THREE.ConeGeometry(0.8,2.2,8),0,6.0,0), 0x3f8147),
-    paint(xform(new THREE.ConeGeometry(0.42,1.4,7),0,7.15,0), 0x55a05a)             // pale tip
+    paint(xform(new THREE.ConeGeometry(0.42,1.4,7),0,7.15,0), 0x55a05a),            // pale tip
+    paint(xform(new THREE.ConeGeometry(0.85,1.7,7),0.75,2.7,0.25, 0,0,-0.5), 0x2a5a31), // side branches
+    paint(xform(new THREE.ConeGeometry(0.8,1.6,7),-0.72,3.3,-0.2, 0,0,0.5), 0x326838),
+    paint(xform(new THREE.ConeGeometry(0.62,1.4,7),0.55,4.5,-0.3, 0.35,0,-0.45), 0x3a7a42)
   ];
   return mergeGeometries(parts);
 }
@@ -682,7 +722,11 @@ function wreckGeo(){
     paint(xform(new THREE.BoxGeometry(2.6,0.15,1.3),0.4,0.32,-1.9, -0.15,-0.5,0.22), 0x5e4230), // other broken wing
     paint(xform(new THREE.BoxGeometry(1.7,0.5,0.9),-2.4,0.45,0.5, 0.1,0.4,0.15), 0x2e2a26),     // scorched panel
     paint(xform(new THREE.BoxGeometry(2.2,0.12,0.5),0.9,1.45,0.35, 0,0.1,1.25), 0x8a5a3a),      // torn hull stripe
-    paint(xform(new THREE.CylinderGeometry(0.42,0.42,1.1,8),-3.3,0.5,-0.7, Math.PI/2,0,0.4), 0x443a32) // loose engine
+    paint(xform(new THREE.CylinderGeometry(0.42,0.42,1.1,8),-3.3,0.5,-0.7, Math.PI/2,0,0.4), 0x443a32), // loose engine
+    paint(xform(new THREE.SphereGeometry(0.62,10,8),1.7,1.35,0.1, 0,0,0.5, 1,0.75,1.7), 0x1c2c38), // cracked canopy
+    paint(xform(new THREE.TorusGeometry(0.44,0.09,6,12),-3.3,0.5,-1.28, 0,0.4,0), 0x6e5a44),       // intake ring
+    paint(xform(new THREE.BoxGeometry(2.4,0.14,0.9),2.75,0.35,1.15, 0.1,-0.4,0.18), 0x5e4230),     // tailplane
+    paint(xform(new THREE.BoxGeometry(0.14,1.5,0.95),3.15,1.15,0.55, 0,0.25,-0.42), 0x7a4a30)     // bent fin
   ];
   return mergeGeometries(parts);
 }
@@ -716,6 +760,42 @@ function bannerGeo(){   // hanging arch banner, smooth chevron stripes via verte
   g.setAttribute('color', new THREE.BufferAttribute(arr,3));
   return g;
 }
+/* irregular multi-face boulder: displaced icosahedron, flat base,
+   strata vertex colours. Extent ~+-1.12 in x/z, y -0.78..1.02. */
+function boulderGeo(){
+  const g=new THREE.IcosahedronGeometry(1,1), p=g.attributes.position;
+  for (let i=0;i<p.count;i++){
+    const x=p.getX(i), y=p.getY(i), z=p.getZ(i);
+    const f=0.86+0.26*lattice(Math.round((x+2)*7), Math.round((y+z+4)*7));
+    p.setXYZ(i, x*f, Math.max(y*f*0.94,-0.78), z*f);
+  }
+  g.computeVertexNormals();
+  return strata(g,-0.78,1.02,0.52,1.18);
+}
+function shrubGeo(){
+  const g=new THREE.IcosahedronGeometry(1,1), p=g.attributes.position;
+  for (let i=0;i<p.count;i++){
+    const x=p.getX(i), y=p.getY(i), z=p.getZ(i);
+    const f=0.8+0.34*lattice(Math.round((x+z+4)*6), Math.round((y+2)*6));
+    p.setXYZ(i, x*f, y*f*0.72, z*f);
+  }
+  g.computeVertexNormals();
+  return strata(g,-0.72,0.72,0.5,1.16);
+}
+/* segmented stone arch: torus ring + feet, buttresses, keystone */
+function archGeo(){
+  const parts=[
+    strata(new THREE.TorusGeometry(10.2,1.5,8,24,Math.PI),-1.5,11.7,0.58,1.14),
+    paint(xform(new THREE.BoxGeometry(2.8,1.7,2.4),-10.2,0.35,0), 0x8a7a72),
+    paint(xform(new THREE.BoxGeometry(2.8,1.7,2.4), 10.2,0.35,0), 0x8a7a72),
+    paint(xform(new THREE.BoxGeometry(1.7,4.6,2.0),-10.55,2.2,0, 0,0, 0.22), 0x7d6c64),
+    paint(xform(new THREE.BoxGeometry(1.7,4.6,2.0), 10.55,2.2,0, 0,0,-0.22), 0x7d6c64),
+    paint(xform(new THREE.BoxGeometry(2.3,1.9,2.5),0,11.55,0), 0x9a887c),          // keystone
+    paint(xform(new THREE.BoxGeometry(1.5,1.5,2.3),-7.2,8.35,0, 0,0, 0.75), 0x8f7d72),
+    paint(xform(new THREE.BoxGeometry(1.5,1.5,2.3), 7.2,8.35,0, 0,0,-0.75), 0x8f7d72)
+  ];
+  return mergeGeometries(parts);
+}
 const PER = { spire:9, tree:14, shrub:6, arch:1, wreck:1, fall:1, obstacle:2, marker:2, cell:1, edge:4, banner:1, river:2 };
 function makeInstanced(geo, mat, per){
   const m = new THREE.InstancedMesh(geo, mat, NCH*per);
@@ -724,14 +804,14 @@ function makeInstanced(geo, mat, per){
 }
 const spires  = makeInstanced(spireGeo(), new THREE.MeshPhongMaterial({ vertexColors:true, flatShading:true, shininess:6, specular:0x33261e }), PER.spire);
 const trees   = makeInstanced(treeGeo(),  new THREE.MeshPhongMaterial({ vertexColors:true, flatShading:true, shininess:5, specular:0x1e2e1a }), PER.tree);
-const shrubs  = makeInstanced(strata(new THREE.IcosahedronGeometry(1,1),-1,1,0.55,1.15), new THREE.MeshPhongMaterial({ vertexColors:true, flatShading:true, shininess:4, specular:0x222211 }), PER.shrub);
-const arches  = makeInstanced(strata(new THREE.TorusGeometry(10.2,1.5,7,16,Math.PI),-1.5,11.7,0.6,1.12),
+const shrubs  = makeInstanced(shrubGeo(), new THREE.MeshPhongMaterial({ vertexColors:true, flatShading:true, shininess:4, specular:0x222211 }), PER.shrub);
+const arches  = makeInstanced(archGeo(),
                               new THREE.MeshPhongMaterial({ vertexColors:true, flatShading:true, shininess:7, specular:0x33261e }), PER.arch);
 const wrecks  = makeInstanced(wreckGeo(), new THREE.MeshPhongMaterial({ vertexColors:true, flatShading:true, shininess:22, specular:0x554433 }), PER.wreck);
 const falls   = makeInstanced(waterfallGeo(),
                 new THREE.MeshBasicMaterial({ vertexColors:true, transparent:true, opacity:0.85,
                   blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide }), PER.fall);
-const obstacles = makeInstanced(strata(new THREE.DodecahedronGeometry(1.18,0),-1.18,1.18,0.58,1.16),
+const obstacles = makeInstanced(boulderGeo(),
                 new THREE.MeshPhongMaterial({ vertexColors:true, flatShading:true, shininess:8, specular:0x3a2c22 }), PER.obstacle);
 const markers = makeInstanced(markerGeo(),
                 new THREE.MeshBasicMaterial({ color:0xff8a2a, transparent:true, opacity:0.6,
@@ -796,7 +876,7 @@ function assignChunk(slot, k){
     const id = slot*PER.shrub+i, s = s0 + r()*CHUNK;
     if (r() > (w[0]+w[1])*0.8 + w[2]*0.25){ shrubs.setMatrixAt(id, ZERO_M); continue; }
     const side = r()<0.5?-1:1, lat = side*(11.5 + r()*20), sc = 0.5+r()*0.9;
-    setInst(shrubs, id, centerX(s)+lat, terrainH(s,lat)+sc*0.25, -s, r()*Math.PI*2, sc, sc*0.55, sc);
+    setInst(shrubs, id, centerX(s)+lat, terrainH(s,lat)+sc*0.08, -s, r()*Math.PI*2, sc, sc*0.85, sc);
     _col.setHSL(w[0]>0.5?0.09:0.22, w[0]>0.5?0.3:0.36, 0.4+r()*0.14); shrubs.setColorAt(id,_col);
   }
   /* rock arch / gate over the track */
@@ -830,33 +910,28 @@ function assignChunk(slot, k){
       setInst(falls, id, centerX(s)+lat, elev(s)+5.5, -s, Math.PI/2 + yawAt(s), 1,1,1, 0, 0.06);
     } else falls.setMatrixAt(id, ZERO_M);
   }
-  /* obstacles: at most 2 per chunk, always a clear safe line */
+  /* obstacles: from the pure plan (gap guarantee vs the safe lane) */
   {
-    const nObs = (r() < 0.45+0.25*diff) ? (r() < 0.08+0.16*diff ? 2 : 1) : 0;
-    let firstLat = 0;
+    const plan = obstaclePlan(k);
     for (let i=0;i<PER.obstacle;i++){
       const id = slot*PER.obstacle+i, mid = slot*PER.marker+i;
-      if (i>=nObs || sMid<260){           // gentle opening stretch
+      const o = plan[i];
+      if (!o){
         obstacles.setMatrixAt(id, ZERO_M); markers.setMatrixAt(mid, ZERO_M);
         obstacleRecs[id]=null; continue;
       }
-      const s = s0 + (nObs===2 ? (i===0?9+r()*6:26+r()*6) : 8+r()*24);
-      let lat = (r()*2-1)*4.3;
-      if (i===1 && Math.abs(lat-firstLat)<4.8) lat = firstLat + (firstLat>0?-5.6:5.6);
-      lat = clamp(lat,-4.3,4.3); if (i===0) firstLat=lat;
-      const sc = 0.85+r()*0.35;   // rock 2.0-2.8 wide, 1.9-2.7 tall
-      setInst(obstacles, id, centerX(s)+lat, elev(s)+0.9*sc, -s, r()*Math.PI*2, sc, sc*1.15, sc);
-      _col.setHSL(0.06+r()*0.04, 0.26+r()*0.2, 0.5+r()*0.16); obstacles.setColorAt(id,_col);
-      const ms = s-26;                    // warning chevron ~0.6s before the rock at boost
-      setInst(markers, mid, centerX(ms)+lat, elev(ms)+0.08, -ms, yawAt(ms), 1.03*sc,1,1.15);
-      obstacleRecs[id] = { s, lat, radius:1.18*sc, top:2.26*sc, passed:false, hit:false };
+      setInst(obstacles, id, centerX(o.s)+o.lat, elev(o.s)+0.78*o.sy, -o.s, o.rot, o.sx, o.sy, o.sz);
+      _col.setHSL(o.hue, o.sat, o.lit); obstacles.setColorAt(id,_col);
+      const ms = o.s-26;                    // warning chevron ~0.6s before the rock at boost
+      setInst(markers, mid, centerX(ms)+o.lat, elev(ms)+0.08, -ms, yawAt(ms), o.radius/1.15,1,1.15);
+      obstacleRecs[id] = { s:o.s, lat:o.lat, radius:o.radius, top:1.8*o.sy, passed:false, hit:false };
     }
   }
   /* boost cells: rare on purpose */
   {
     const id = slot*PER.cell;
     if (r()<0.16 && sMid>200){
-      const s = s0 + 6 + r()*28, lat = (r()*2-1)*4.4;
+      const s = s0 + 6 + r()*28, lat = clamp(safeLat(s)+(r()*2-1)*1.7,-4.6,4.6); // reachable, near safe lane
       cellRecs[id] = { s, lat, taken:false };
       setInst(cells, id, centerX(s)+lat, elev(s)+1.35, -s, 0, 0.9,1.2,0.9);
     } else { cells.setMatrixAt(id, ZERO_M); cellRecs[id]=null; }
@@ -890,75 +965,99 @@ function updateChunks(d){
   }
 }
 
-/* ---------------- the jet ---------------- */
+/* ---------------- the jet (true metres: span 4.7, length 8.2) ---------------- */
 const jet = new THREE.Group(); jet.rotation.order='YXZ'; scene.add(jet);
 const jetFx = { glows:[], halos:[], lights:[] };
 {
-  const red   = new THREE.MeshPhongMaterial({ color:0xd12636, shininess:95, specular:0xaa7777 });
-  const white = new THREE.MeshPhongMaterial({ color:0xf2f5fb, shininess:80, specular:0x888899 });
-  const dark  = new THREE.MeshPhongMaterial({ color:0x232833, shininess:60, specular:0x556677 });
+  const red   = new THREE.MeshPhongMaterial({ color:0xd12636, shininess:95, specular:0xaa7777, flatShading:true });
+  const white = new THREE.MeshPhongMaterial({ color:0xf2f5fb, shininess:80, specular:0x888899, flatShading:true });
+  const dark  = new THREE.MeshPhongMaterial({ color:0x232833, shininess:60, specular:0x556677, flatShading:true });
   const canopy= new THREE.MeshPhongMaterial({ color:0x0a2438, shininess:180, specular:0xcfeeff });
   const accent= new THREE.MeshBasicMaterial({ color:0x54dcff });
   const glow  = new THREE.MeshBasicMaterial({ color:0xeaf9ff });
+  const panel = new THREE.MeshBasicMaterial({ color:0x141a24 });
   const add = (geo,mat,x,y,z,rx=0,ry=0,rz=0,sx=1,sy=1,sz=1)=>{
     const m=new THREE.Mesh(geo,mat); m.position.set(x,y,z); m.rotation.set(rx,ry,rz);
     m.scale.set(sx,sy,sz); jet.add(m); return m; };
-  add(new THREE.CapsuleGeometry(0.55,3.1,4,12), red, 0,0,0, Math.PI/2,0,0, 1,1,0.78);
-  add(new THREE.ConeGeometry(0.48,1.9,12), white, 0,-0.02,-2.45, -Math.PI/2,0,0, 1,0.8,1);
-  add(new THREE.SphereGeometry(0.52,14,10), canopy, 0,0.38,-0.8, 0,0,0, 0.9,0.68,2.05);
-  add(new THREE.BoxGeometry(0.34,0.1,2.6), white, 0,0.46,0.75);            // spine stripe
-  add(new THREE.BoxGeometry(0.13,0.06,2.7), accent, 0,0.53,0.72);          // neon spine line
-  add(new THREE.BoxGeometry(0.1,0.05,1.5), accent, 0,0.3,-2.2, -0.1,0,0);  // nose stripe
-  add(new THREE.BoxGeometry(2.3,0.05,0.3), accent, -1.68,0.02,1.28, 0, 0.48, 0.06);  // wing stripes
-  add(new THREE.BoxGeometry(2.3,0.05,0.3), accent,  1.68,0.02,1.28, 0,-0.48,-0.06);
-  add(new THREE.BoxGeometry(0.07,0.8,0.28), accent, -0.52,0.68,1.86, -0.25,0, 0.42); // fin stripes
-  add(new THREE.BoxGeometry(0.07,0.8,0.28), accent,  0.52,0.68,1.86, -0.25,0,-0.42);
-  add(new THREE.BoxGeometry(2.5,0.14,1.2), red, -1.65,-0.08,1.05, 0, 0.48, 0.06);  // wings
-  add(new THREE.BoxGeometry(2.5,0.14,1.2), red,  1.65,-0.08,1.05, 0,-0.48,-0.06);
-  add(new THREE.BoxGeometry(0.09,0.62,0.85), white, -2.72,0.22,1.62, 0,0.48,0);     // winglets
-  add(new THREE.BoxGeometry(0.09,0.62,0.85), white,  2.72,0.22,1.62, 0,-0.48,0);
-  add(new THREE.BoxGeometry(0.1,1.05,1.15), red, -0.52,0.62,1.55, -0.25,0, 0.42);   // tail fins
-  add(new THREE.BoxGeometry(0.1,1.05,1.15), red,  0.52,0.62,1.55, -0.25,0,-0.42);
-  for (const sx of [-1.38,1.38]){                                            // wing engines
-    add(new THREE.CylinderGeometry(0.34,0.38,1.25,12), dark, sx,-0.12,1.25, Math.PI/2,0,0);
-    jetFx.glows.push(add(new THREE.CircleGeometry(0.29,14), glow, sx,-0.12,2.11));
-    const halo=add(new THREE.CircleGeometry(0.52,16),
-      new THREE.MeshBasicMaterial({ color:0x66ccff, map:SOFT_TEX, transparent:true, opacity:0.32,
-        blending:THREE.AdditiveBlending, depthWrite:false }), sx,-0.12,2.13);
-    jetFx.halos.push(halo);
-  }
-  add(new THREE.CylinderGeometry(0.43,0.47,1.4,14), dark, 0,0,1.3, Math.PI/2,0,0);  // centre engine
-  jetFx.glows.push(add(new THREE.CircleGeometry(0.37,16), glow, 0,0,2.26));
-  jetFx.halos.push(add(new THREE.CircleGeometry(0.66,18),
-    new THREE.MeshBasicMaterial({ color:0x66ccff, map:SOFT_TEX, transparent:true, opacity:0.32,
-      blending:THREE.AdditiveBlending, depthWrite:false }), 0,0,2.28));
-  /* blinking navigation lights: red left, green right, white tail */
-  jetFx.lights.push(add(new THREE.SphereGeometry(0.13,10,8),
-    new THREE.MeshBasicMaterial({ color:0xff3344 }), -2.78,0.3,1.68));
-  jetFx.lights.push(add(new THREE.SphereGeometry(0.13,10,8),
-    new THREE.MeshBasicMaterial({ color:0x33ff88 }),  2.78,0.3,1.68));
-  jetFx.lights.push(add(new THREE.SphereGeometry(0.1,10,8),
-    new THREE.MeshBasicMaterial({ color:0xffffff }), 0,0.62,2.05));
-  /* panel-line accents + canopy reflection + intake/nozzle rings (thin geometry) */
-  const panel = new THREE.MeshBasicMaterial({ color:0x141a24 });
-  for (const sx of [-1,1]){
-    add(new THREE.BoxGeometry(0.035,0.035,2.9), panel, sx*0.52,0.18,0.35, 0,0,sx*0.18);  // fuselage seams
-    add(new THREE.BoxGeometry(1.15,0.03,0.06), panel, sx*1.55,0.045,0.78, 0,sx*0.48,sx*-0.06); // wing panel lines
-    add(new THREE.BoxGeometry(0.95,0.03,0.05), panel, sx*1.7,0.05,1.38, 0,sx*0.48,sx*-0.06);
-    add(new THREE.TorusGeometry(0.36,0.045,8,18), white, sx*1.38,-0.12,0.66);            // intake lip
-    add(new THREE.TorusGeometry(0.31,0.035,8,18), accent, sx*1.38,-0.12,2.1);            // nozzle glow ring
-  }
-  add(new THREE.TorusGeometry(0.4,0.04,8,20), accent, 0,0,2.25);                          // centre nozzle ring
+  /* flat prism from a plan-view polygon [x,z] (wings, stabilizers) */
+  const prismXZ = (pts,t)=>{
+    const n=pts.length, pos=[], idx=[];
+    for (const y of [t/2,-t/2]) for (const [x,z] of pts) pos.push(x,y,z);
+    for (let i=1;i<n-1;i++){ idx.push(0,i+1,i); idx.push(n,n+i,n+i+1); }
+    for (let i=0;i<n;i++){ const j=(i+1)%n; idx.push(i,j,n+j, i,n+j,n+i); }
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(pos),3));
+    g.setIndex(idx); g.computeVertexNormals(); return g; };
+  /* flat prism from a side-view polygon [z,y] (fins, winglets) */
+  const prismZY = (pts,t)=>{
+    const n=pts.length, pos=[], idx=[];
+    for (const x of [t/2,-t/2]) for (const [z,y] of pts) pos.push(x,y,z);
+    for (let i=1;i<n-1;i++){ idx.push(0,i,i+1); idx.push(n,n+i+1,n+i); }
+    for (let i=0;i<n;i++){ const j=(i+1)%n; idx.push(i,n+j,j, i,n+i,n+j); }
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(pos),3));
+    g.setIndex(idx); g.computeVertexNormals(); return g; };
+  /* fuselage: lathed profile, nose z=-4.1 to tail z=+4.05, flattened */
+  const profile=[[0.02,-4.1],[0.16,-3.75],[0.32,-3.05],[0.46,-2.05],[0.57,-0.85],
+                 [0.62,0.4],[0.60,1.6],[0.53,2.8],[0.43,3.7],[0.31,4.05]]
+                 .map(([r,y])=>new THREE.Vector2(r,y));
+  add(new THREE.LatheGeometry(profile,16), red, 0,0,0, Math.PI/2,0,0, 1,0.84,1);
+  add(new THREE.ConeGeometry(0.3,1.15,12), white, 0,-0.03,-3.62, -Math.PI/2,0,0, 1,0.82,1); // nose cap
+  add(new THREE.SphereGeometry(0.52,16,12), canopy, 0,0.36,-1.25, 0,0,0, 0.82,0.66,2.2);     // teardrop canopy
   add(new THREE.SphereGeometry(0.5,14,10),
-      new THREE.MeshBasicMaterial({ color:0xbfeaff, transparent:true, opacity:0.34,
+      new THREE.MeshBasicMaterial({ color:0xbfeaff, transparent:true, opacity:0.3,
         blending:THREE.AdditiveBlending, depthWrite:false }),
-      -0.13,0.55,-1.0, 0,0,0.25, 0.55,0.34,1.5);                                          // canopy highlight
-  jet.scale.set(0.97,1.02,1.44);   // span 5.4 m, length 8.2 m (was ~6.2 x 6.4 stubby)
+      -0.12,0.52,-1.5, 0,0,0.25, 0.5,0.3,1.55);                                              // canopy highlight
+  add(new THREE.BoxGeometry(0.3,0.09,3.1), white, 0,0.5,0.9);                                // spine
+  add(new THREE.BoxGeometry(0.11,0.05,3.1), accent, 0,0.56,0.9);                              // neon spine line
+  add(new THREE.BoxGeometry(0.09,0.04,1.7), accent, 0,0.3,-2.9, -0.08,0,0);                   // nose stripe
+  for (const sx of [-1,1]){
+    /* swept main wing: root z -0.25..1.8, tip x=+-2.35 (span 4.7) */
+    const wing=[[0.32,-0.25],[2.35,1.32],[2.35,1.95],[0.42,1.8]].map(([x,z])=>[sx*x,z]);
+    if (sx<0) wing.reverse();
+    add(prismXZ(wing,0.13), red, 0,-0.06,0, 0,0,sx*-0.045);
+    const stripe=[[0.55,0.62],[2.28,1.72],[2.28,1.95],[0.6,1.18]].map(([x,z])=>[sx*x,z]);
+    if (sx<0) stripe.reverse();
+    add(prismXZ(stripe,0.035), accent, 0,0.035,0, 0,0,sx*-0.045);                             // wing accent stripe
+    const stab=[[0.3,2.85],[1.42,3.55],[1.42,3.92],[0.34,3.95]].map(([x,z])=>[sx*x,z]);
+    if (sx<0) stab.reverse();
+    add(prismXZ(stab,0.09), white, 0,0.12,0, 0,0,sx*-0.03);                                   // tailplane
+    add(prismZY([[1.32,0],[1.98,0],[1.9,0.52],[1.55,0.52]],0.07), white, sx*2.3,0.02,0);        // winglet
+    add(prismZY([[1.7,0.28],[3.15,0.42],[2.95,1.28],[2.15,1.28]],0.09), red, sx*0.44,0.25,0, 0,0,sx*-0.3); // canted tail fin
+    add(new THREE.BoxGeometry(0.05,0.72,0.24), accent, sx*0.62,0.95,2.72, -0.35,0,sx*-0.3);    // fin stripe
+    /* intake pod + wing engine nacelle */
+    add(new THREE.CylinderGeometry(0.27,0.35,2.3,12), dark, sx*0.8,-0.14,0.75, Math.PI/2,0,0);
+    add(new THREE.TorusGeometry(0.28,0.05,8,18), white, sx*0.8,-0.14,-0.42);                   // intake lip
+    add(new THREE.CircleGeometry(0.26,14), panel, sx*0.8,-0.14,-0.43, 0,Math.PI,0);            // intake darkness
+    add(new THREE.CylinderGeometry(0.3,0.36,1.95,14), dark, sx*1.18,-0.1,2.2, Math.PI/2,0,0);  // nacelle
+    add(new THREE.TorusGeometry(0.27,0.04,8,18), accent, sx*1.18,-0.1,3.18);                   // nozzle glow ring
+    jetFx.glows.push(add(new THREE.CircleGeometry(0.25,14), glow, sx*1.18,-0.1,3.19));
+    jetFx.halos.push(add(new THREE.CircleGeometry(0.46,16),
+      new THREE.MeshBasicMaterial({ color:0x66ccff, map:SOFT_TEX, transparent:true, opacity:0.32,
+        blending:THREE.AdditiveBlending, depthWrite:false }), sx*1.18,-0.1,3.21));
+    add(new THREE.BoxGeometry(0.03,0.03,3.2), panel, sx*0.56,0.16,0.5, 0,0,sx*0.16);           // fuselage seam
+    add(new THREE.BoxGeometry(1.05,0.025,0.05), panel, sx*1.35,0.03,1.02, 0,sx*0.62,0);         // wing panel lines
+    add(new THREE.BoxGeometry(0.85,0.025,0.045), panel, sx*1.5,0.035,1.58, 0,sx*0.62,0);
+  }
+  /* centre engine */
+  add(new THREE.CylinderGeometry(0.38,0.45,2.1,16), dark, 0,0,2.95, Math.PI/2,0,0);
+  add(new THREE.TorusGeometry(0.35,0.045,8,20), accent, 0,0,4.0);
+  jetFx.glows.push(add(new THREE.CircleGeometry(0.32,16), glow, 0,0,4.01));
+  jetFx.halos.push(add(new THREE.CircleGeometry(0.58,18),
+    new THREE.MeshBasicMaterial({ color:0x66ccff, map:SOFT_TEX, transparent:true, opacity:0.32,
+      blending:THREE.AdditiveBlending, depthWrite:false }), 0,0,4.03));
+  /* blinking navigation lights at the true wingtips */
+  jetFx.lights.push(add(new THREE.SphereGeometry(0.09,10,8),
+    new THREE.MeshBasicMaterial({ color:0xff3344 }), -2.3,0.18,1.72));
+  jetFx.lights.push(add(new THREE.SphereGeometry(0.09,10,8),
+    new THREE.MeshBasicMaterial({ color:0x33ff88 }),  2.3,0.18,1.72));
+  jetFx.lights.push(add(new THREE.SphereGeometry(0.08,10,8),
+    new THREE.MeshBasicMaterial({ color:0xffffff }), 0,0.55,3.95));
 }
 /* fake blob shadow (no shadow maps) */
 const blob = new THREE.Mesh(new THREE.PlaneGeometry(4.6,4.6),
   new THREE.MeshBasicMaterial({ color:0x000000, map:SOFT_TEX, transparent:true, opacity:0.42, depthWrite:false }));
-blob.rotation.x = -Math.PI/2; blob.scale.set(1.25,1.8,1); scene.add(blob); // 5.8 x 8.3 footprint
+blob.rotation.x = -Math.PI/2; blob.scale.set(1.09,1.83,1); scene.add(blob); // 5.0 x 8.4 footprint (span 4.7)
 
 /* ---------------- exhaust trails (smooth ribbons) ---------------- */
 class Trail {
@@ -1034,12 +1133,12 @@ class Trail {
     this.outer.geometry.attributes.color.needsUpdate=true;
   }
 }
-const trails = [ new THREE.Vector3(-1.38,-0.12,2.15),
-                 new THREE.Vector3(0,0,2.3),
-                 new THREE.Vector3(1.38,-0.12,2.15) ].map(o=>new Trail(o));
+const trails = [ new THREE.Vector3(-1.18,-0.1,3.22),
+                 new THREE.Vector3(0,0,4.04),
+                 new THREE.Vector3(1.18,-0.1,3.22) ].map(o=>new Trail(o));
 /* subtle wingtip light trails, only visible under boost */
-const wingTrails = [ new THREE.Vector3(-2.78,0.3,1.68),
-                     new THREE.Vector3( 2.78,0.3,1.68) ].map(o=>new Trail(o));
+const wingTrails = [ new THREE.Vector3(-2.3,0.18,1.78),
+                     new THREE.Vector3( 2.3,0.18,1.78) ].map(o=>new Trail(o));
 
 /* ---------------- subtle speed lines (boost only) ---------------- */
 const NLINES = 34;
@@ -1428,8 +1527,8 @@ function step(dt){
     const latDiff = Math.abs(rec.lat - S.lat);
     const ds = rec.s - S.d;   // >0 rock ahead of jet centre
     /* jet plan-shape half-width at the rock's longitudinal position:
-       nose 0.7, fuselage/engines 1.6, wings 2.7 (= DIM.jetHalfSpan) */
-    const jetHalf = ds>2.2 ? 0.7 : ds>-0.6 ? 1.6 : DIM.jetHalfSpan;
+       nose 0.55, fuselage/engines 1.35, wings 2.35 (= DIM.jetHalfSpan) */
+    const jetHalf = ds>2.6 ? 0.55 : ds>-0.5 ? 1.35 : DIM.jetHalfSpan;
     const hitLat = rec.radius*0.85 + jetHalf;  // 0.85: dodecahedron taper at wing height
     if (!rec.hit && S.invuln<=0 && ds<4.8 && ds>-3.4 && latDiff < hitLat){
       rec.hit=true; rec.passed=true;
@@ -1444,7 +1543,7 @@ function step(dt){
       if (S.hull<=0){ S.hull=0; gameOver(); }
     } else if (prevD < rec.s && S.d >= rec.s){
       rec.passed=true;
-      if (!rec.hit && latDiff>=rec.radius*0.85+DIM.jetHalfSpan && latDiff<rec.radius*0.85+DIM.jetHalfSpan+1.7 && S.speed>480){
+      if (!rec.hit && latDiff>=rec.radius*0.85+DIM.jetHalfSpan && latDiff<rec.radius*0.85+DIM.jetHalfSpan+1.5 && S.speed>480){
         S.combo=Math.min(8,S.combo+1); S.comboTimer=4; S.nearMisses++;
         const bonus=100*S.combo; S.score+=bonus;
         S.boost=Math.min(100,S.boost+6);
@@ -1469,7 +1568,7 @@ function step(dt){
 
 /* ---------------- presentation ---------------- */
 const _right=new THREE.Vector3(), _upv=new THREE.Vector3(), _fwd=new THREE.Vector3();
-let camLat=0, camLatVel=0, camBack=11.0, camH=4.2, elapsed=0;
+let camLat=0, camLatVel=0, camBack=10.6, camH=4.2, elapsed=0;
 function present(dt){
   const d=S.d, w=biomeWeights(d), pal=blendedPalette(w);
   const baseY=elev(d), cx=centerX(d);
@@ -1503,7 +1602,7 @@ function present(dt){
   camLatVel += camAcc*dt; camLat += camLatVel*dt;
   /* portrait: pull back + up so jet, track and obstacles ahead all read;
      short landscape: slightly closer/lower so the jet is not lost */
-  const backTarget = (portrait?17.5:shortLand?10.4:11.0) + S.boostF*1.6;
+  const backTarget = (portrait?16.8:shortLand?10.0:10.6) + S.boostF*1.6;
   camBack += (backTarget-camBack)*(1-Math.exp(-2.6*dt));
   const hTarget = portrait?6.0:shortLand?3.9:4.2;
   camH += (hTarget-camH)*(1-Math.exp(-2.6*dt));
@@ -1696,7 +1795,7 @@ if (params.get('autostart')==='1') startGame();
 requestAnimationFrame(loop);
 
 /* small hook for automated smoke tests */
-window.__nv1000 = { state:S, start:startGame, dims:DIM, jetBox:()=>{const b=new THREE.Box3().setFromObject(jet);const v=new THREE.Vector3();b.getSize(v);return {x:+v.x.toFixed(2),y:+v.y.toFixed(2),z:+v.z.toFixed(2)};},
+window.__nv1000 = { state:S, start:startGame, dims:DIM, obstaclePlan, safeLat, jetBox:()=>{const b=new THREE.Box3().setFromObject(jet);const v=new THREE.Vector3();b.getSize(v);return {x:+v.x.toFixed(2),y:+v.y.toFixed(2),z:+v.z.toFixed(2)};},
   obstacles:()=>obstacleRecs.filter(r=>r&&!r.passed).map(r=>({s:Math.round(r.s),lat:+r.lat.toFixed(2)})),
   advance:(seconds,render=true)=>{ const n=Math.round(seconds*60);
     for (let i=0;i<n && S.mode==='playing';i++) step(1/60);

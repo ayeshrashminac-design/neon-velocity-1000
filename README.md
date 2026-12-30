@@ -116,7 +116,10 @@ Built mobile-first, in a single `index.html`:
 - **No heavy postprocessing** — ACES tone mapping with per-biome
   exposure, fog, a gradient sky shader (horizon haze, smooth cloud
   strata, sun/moon glow), two parallax mountain-silhouette layers,
-  strata-banded rock, arch banners, animated river/waterfall bands,
+  strata-banded displaced-boulder obstacles, segmented stone arches with
+  keystones/banners, tiered conifers, detailed wreckage, a multi-part
+  lathed-fuselage jet with swept prism wings/intakes/nacelles, animated
+  river/waterfall bands,
   layered exhaust trails with boost wingtip trails, and a soft
   radial-gradient blob shadow. All procedural, no textures/speckle.
 - Deterministic per-chunk seeding, so the world is consistent as
@@ -125,10 +128,18 @@ Built mobile-first, in a single `index.html`:
 ## Dimensions (metres)
 
 One consistent scale system (`DIM` in `index.html`): track 17.2 m between
-edge bars with a flat dirt bed to ±9.5 m; jet 5.4 m wingspan × 8.2 m long,
-hovering with its belly ~0.55 m over the dirt; obstacle rocks 2.0–2.8 m
-wide and 1.9–2.7 m tall with collision matched to the visual mesh and the
+edge bars with a flat dirt bed to ±9.5 m; jet 4.7 m wingspan × 8.2 m long
+(reduced from 5.4 m so obstacle gaps are comfortably passable), hovering
+with its belly ~0.55 m over the dirt; obstacle boulders 1.7–2.9 m wide
+and 1.9–2.7 m tall with collision matched to the visual mesh and the
 jet's plan shape (nose/engines/wings); arch gates 17.4 m inner width with
-8.7 m clearance. The jet centre is soft-limited to ±5.7 m so a wingtip
-always stays inside the edge bars, and every obstacle leaves a safe gap
-wider than the wingspan.
+8.7 m clearance. The jet centre is soft-limited to ±5.9 m so a wingtip
+always stays inside the edge bars.
+
+Obstacle placement guarantees a fair line: a smooth safe lane
+(`safeLat(s)`, max slope 0.035 m/m) always exists, and every rock centre
+is at least rock collision half-width + jet half-span + 0.9 m from it —
+a clear corridor of wingspan + 1.8 m around the safe lane at every rock,
+a largest visual gap of at least wingspan + 2.0 m at every rock
+cross-section, and rocks at least 16 m apart longitudinally so no wall
+or impossible S-turn can form at boost speed.
