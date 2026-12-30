@@ -53,8 +53,12 @@ import map in `index.html` at the local copies.
 | Mute | `M` | Speaker button |
 | Start / restart | `Enter` | On-screen button |
 
-Works in portrait and landscape; the HUD is responsive and respects
-device safe areas. Sound (procedural WebAudio engine/boost/crash) only
+Works in portrait and landscape, optimized for both: portrait pulls
+the camera back with a wider FOV and thumb buttons clear of the HUD;
+landscape uses a compact HUD with BOOST/BRAKE in the bottom corners so
+the track centre stays clear. True multi-touch — steer with one finger
+while holding BOOST with another. Safe-area insets (notch) respected,
+and page scroll / pull-refresh / pinch-zoom are blocked during play. Sound (procedural WebAudio engine/boost/crash) only
 starts after you tap Start, and can be muted any time.
 
 ## Play it on GitHub Pages
@@ -87,8 +91,12 @@ game time. They can be combined: `?autostart=1&s=2500&boost=1&speed=980`.
 
 Built mobile-first, in a single `index.html`:
 
-- **Capped pixel ratio** (≤1.5 desktop, ≤1.25 on small screens) with an
-  adaptive step-down if frame times stay high.
+- **Adaptive quality tiers** from measured frame time: pixel ratio
+  steps between 1.0 and 1.5 (starting at 1.25 on touch devices) and
+  fog/draw distance trims under load, stepping back up with headroom.
+  MSAA off on touch GPUs, `powerPreference: 'high-performance'`,
+  auto-pause when the tab is hidden, and orientation changes resize
+  cleanly without stretching.
 - **No shadow maps** — fake blob shadow under the jet, hemisphere +
   directional lighting, flat-shaded low-poly props.
 - **Fixed-step physics** (120 Hz substeps): inertial lateral steering

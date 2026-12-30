@@ -7,11 +7,12 @@
 <title>NEON VELOCITY 1000 — The 1,000 km/h Endless Racer</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html, body { width:100%; height:100%; overflow:hidden; background:#160b2e; }
+  html, body { width:100%; height:100%; height:100dvh; overflow:hidden; background:#160b2e;
+               overscroll-behavior:none; }
   body { font-family:"Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif; color:#fff;
          user-select:none; -webkit-user-select:none; touch-action:none; }
   #game { position:fixed; inset:0; }
-  #game canvas { display:block; }
+  #game canvas { display:block; width:100%; height:100%; touch-action:none; }
 
   /* ---------- minimal HUD ---------- */
   #hud { position:fixed; inset:0; pointer-events:none; z-index:5;
@@ -82,6 +83,7 @@
                display:none; align-items:center; justify-content:center; text-align:center;
                backdrop-filter:blur(2px); touch-action:none; }
   body.touch .touch-btn { display:flex; }
+  body.overlay-open .touch-btn { display:none; }  /* no buttons behind menus */
   #boost-btn { width:92px; height:92px; font-size:15px;
                right:calc(16px + env(safe-area-inset-right));
                bottom:calc(150px + env(safe-area-inset-bottom)); }
@@ -89,11 +91,16 @@
                color:#ffe4c4; background:rgba(70,34,8,.38);
                left:calc(16px + env(safe-area-inset-left));
                bottom:calc(108px + env(safe-area-inset-bottom)); }
-  .touch-btn.active { background:rgba(60,170,255,.55); }
+  .touch-btn.active { background:rgba(60,170,255,.6); transform:scale(.93); }
+  .touch-btn { transition:transform .08s ease, background .08s ease; }
+  #brake-btn.active { background:rgba(255,150,70,.55); }
+  .icon-btn:active { transform:scale(.92); background:rgba(60,170,255,.45); }
 
   /* ---------- overlays ---------- */
   .overlay { position:fixed; inset:0; z-index:10; display:flex; flex-direction:column;
-             align-items:center; justify-content:center; text-align:center; padding:24px;
+             align-items:center; justify-content:center; text-align:center; overflow-y:auto;
+             padding:calc(20px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right))
+                     calc(20px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
              background:linear-gradient(180deg, rgba(18,6,44,.62), rgba(8,3,24,.78)); }
   .overlay.hidden { display:none; }
   .title { font-size:clamp(34px,9vw,76px); font-weight:900; letter-spacing:.08em; line-height:1.02;
@@ -120,6 +127,82 @@
   .big-btn:active { transform:scale(.96); }
   .small-note { margin-top:18px; font-size:12px; opacity:.75; letter-spacing:.08em; }
   #final-stats { margin-top:18px; font-size:clamp(15px,3.8vw,20px); line-height:1.8; font-weight:700; }
+
+  /* ---------- mobile portrait (vertical) ---------- */
+  @media (orientation:portrait) and (max-width:640px) {
+    #hud-tl { top:calc(8px + env(safe-area-inset-top)); left:calc(12px + env(safe-area-inset-left)); }
+    #hud-tr { top:calc(8px + env(safe-area-inset-top)); right:calc(12px + env(safe-area-inset-right)); }
+    #hud-tc { top:calc(8px + env(safe-area-inset-top)); width:40vw; }
+    #delta { font-size:13px; } #score { font-size:18px; } #combo { font-size:11px; }
+    #sector { font-size:11.5px; letter-spacing:.2em; text-indent:.2em; }
+    #sector-km { font-size:11px; }
+    #race-time { font-size:17px; } .label { font-size:9px; }
+    #hud-bl { bottom:calc(12px + env(safe-area-inset-bottom)); left:calc(12px + env(safe-area-inset-left)); }
+    #hud-br { bottom:calc(8px + env(safe-area-inset-bottom)); right:calc(12px + env(safe-area-inset-right)); }
+    #hull-pct { font-size:24px; }
+    .meter { width:92px; }
+    #speed { font-size:54px; } #speed-unit { font-size:11px; }
+    #boost-label { font-size:10.5px; margin-top:4px; }
+    #popup { top:30%; font-size:17px; max-width:94vw; white-space:normal; }
+    #sector-banner { top:17%; font-size:clamp(19px,6vw,30px); letter-spacing:.26em; text-indent:.26em; }
+    #countdown { top:38%; font-size:clamp(76px,26vw,120px); }
+    .icon-btn { width:44px; height:44px; }
+    #pause-btn { top:calc(58px + env(safe-area-inset-top)); right:calc(12px + env(safe-area-inset-right)); }
+    #mute-btn  { top:calc(58px + env(safe-area-inset-top)); left:calc(12px + env(safe-area-inset-left)); }
+    /* thumb buttons sit clear above the bottom HUD blocks */
+    #boost-btn { width:88px; height:88px; font-size:15px;
+                 right:calc(14px + env(safe-area-inset-right));
+                 bottom:calc(122px + env(safe-area-inset-bottom)); }
+    #brake-btn { width:72px; height:72px; font-size:11px;
+                 left:calc(14px + env(safe-area-inset-left));
+                 bottom:calc(92px + env(safe-area-inset-bottom)); }
+    .title { font-size:clamp(36px,11.5vw,56px); }
+    .subtitle { font-size:11.5px; letter-spacing:.3em; text-indent:.3em; }
+    .howto { margin:20px 0 4px; font-size:13.5px; line-height:1.75; max-width:94vw; }
+    .best { font-size:12px; max-width:94vw; }
+    .big-btn { margin-top:20px; padding:15px 46px; min-height:56px; }
+    .small-note { font-size:11px; max-width:92vw; }
+  }
+  /* ---------- mobile landscape (horizontal, short height) ---------- */
+  @media (orientation:landscape) and (max-height:520px) {
+    #hud-tl { top:calc(6px + env(safe-area-inset-top)); left:calc(12px + env(safe-area-inset-left)); }
+    #hud-tr { top:calc(6px + env(safe-area-inset-top)); right:calc(12px + env(safe-area-inset-right)); }
+    #hud-tc { top:calc(6px + env(safe-area-inset-top)); width:min(38vw,340px); }
+    #delta { font-size:12px; } #score { font-size:16px; } #combo { font-size:10.5px; }
+    #sector { font-size:13px; letter-spacing:.26em; text-indent:.26em; }
+    #sector-bar-wrap { margin:4px 0 3px; } #sector-km { font-size:11px; }
+    #race-time { font-size:16px; } .label { font-size:9px; }
+    /* bottom corners: buttons in the very corners, HUD stacked above them,
+       centre of the screen (jet + track) stays clear */
+    #hud-bl { bottom:calc(92px + env(safe-area-inset-bottom)); left:calc(12px + env(safe-area-inset-left)); }
+    #hud-br { bottom:calc(100px + env(safe-area-inset-bottom)); right:calc(12px + env(safe-area-inset-right)); }
+    #hull-pct { font-size:20px; }
+    .meter { width:88px; height:4px; }
+    #speed { font-size:46px; } #speed-unit { font-size:10px; }
+    #boost-label { font-size:10px; margin-top:3px; }
+    #popup { top:28%; font-size:18px; }
+    #sector-banner { top:19%; font-size:clamp(20px,5.5vh,34px); }
+    #countdown { top:42%; font-size:clamp(64px,24vh,110px); }
+    .icon-btn { width:40px; height:40px; font-size:15px; }
+    #pause-btn { top:calc(50px + env(safe-area-inset-top)); right:calc(12px + env(safe-area-inset-right)); }
+    #mute-btn  { top:calc(50px + env(safe-area-inset-top)); left:calc(12px + env(safe-area-inset-left)); }
+    #boost-btn { width:80px; height:80px; font-size:14px;
+                 right:calc(14px + env(safe-area-inset-right));
+                 bottom:calc(12px + env(safe-area-inset-bottom)); }
+    #brake-btn { width:68px; height:68px; font-size:10.5px;
+                 left:calc(14px + env(safe-area-inset-left));
+                 bottom:calc(12px + env(safe-area-inset-bottom)); }
+    /* start / pause / game-over fit short screens without scrolling */
+    .overlay { justify-content:center; padding-top:calc(8px + env(safe-area-inset-top));
+               padding-bottom:calc(8px + env(safe-area-inset-bottom)); }
+    .title { font-size:clamp(28px,10.5vh,44px); }
+    .subtitle { margin-top:4px; font-size:11px; letter-spacing:.32em; text-indent:.32em; }
+    .howto { margin:10px 0 2px; font-size:12.5px; line-height:1.55; max-width:92vw; }
+    .best { margin-top:8px; padding:5px 14px; font-size:12px; }
+    .big-btn { margin-top:12px; padding:11px 40px; min-height:48px; font-size:17px; }
+    .small-note { margin-top:8px; font-size:11px; }
+    #final-stats { margin-top:8px; font-size:15px; line-height:1.55; }
+  }
 </style>
 <script type="importmap">
 { "imports": {
@@ -327,11 +410,15 @@ function terrainColor(s, lat, h, pal, w, out){
 
 /* ---------------- renderer / scene ---------------- */
 const container = document.getElementById('game');
-const renderer = new THREE.WebGLRenderer({ antialias:true, powerPreference:'high-performance' });
-let pixelCap = Math.min(window.devicePixelRatio||1, innerWidth<768 ? 1.25 : 1.5);
-let pixelRatio = pixelCap;
+const isCoarse = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
+/* MSAA is expensive on phone GPUs; a >1 pixel ratio already smooths edges */
+const renderer = new THREE.WebGLRenderer({ antialias:!isCoarse, powerPreference:'high-performance',
+                                           stencil:false, depth:true });
+let pixelCap = Math.min(window.devicePixelRatio||1, 1.5);
+let pixelRatio = Math.min(pixelCap, isCoarse ? 1.25 : 1.5);
+let fogScale = 1;                    // adaptive quality also trims draw distance
 renderer.setPixelRatio(pixelRatio);
-renderer.setSize(innerWidth, innerHeight);
+renderer.setSize(innerWidth, innerHeight, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.02;
@@ -899,13 +986,18 @@ function finishCountdown(){
   S.mode='playing'; popup('GO!');
   AudioSys.blip(880,1320,0.32,0.2,'square');
 }
+function syncOverlay(){
+  const open=['start-screen','pause-screen','over-screen']
+    .some(id=>!$(id).classList.contains('hidden'));
+  document.body.classList.toggle('overlay-open', open);
+}
 function startGame(){
   AudioSys.init();
   hideCountdown();
   resetRun();
   $('start-screen').classList.add('hidden');
   $('over-screen').classList.add('hidden');
-  $('pause-screen').classList.add('hidden');
+  $('pause-screen').classList.add('hidden'); syncOverlay();
   if (params.get('countdown')==='0'){ S.mode='playing'; popup('GO!'); return; }
   S.mode='countdown'; S.countT=2.1; S.lastCount=4; S.countGuard=0;
   sectorBanner(sectorInfo(S.d).name);
@@ -925,11 +1017,11 @@ function stepCountdown(dt){
 }
 function pauseGame(){
   if (S.mode!=='playing' && S.mode!=='countdown') return;
-  S.pausedFrom=S.mode; S.mode='paused'; $('pause-screen').classList.remove('hidden');
+  S.pausedFrom=S.mode; S.mode='paused'; $('pause-screen').classList.remove('hidden'); syncOverlay();
 }
 function resumeGame(){
   if (S.mode!=='paused') return;
-  AudioSys.init(); S.mode=S.pausedFrom; $('pause-screen').classList.add('hidden');
+  AudioSys.init(); S.mode=S.pausedFrom; $('pause-screen').classList.add('hidden'); syncOverlay();
 }
 function gameOver(){
   hideCountdown();
@@ -965,7 +1057,11 @@ addEventListener('keydown', e=>{
   }
 });
 addEventListener('keyup', e=>{ keys[e.code]=false; });
-document.addEventListener('visibilitychange', ()=>{ if (document.hidden) pauseGame(); });
+document.addEventListener('visibilitychange', ()=>{
+  if (document.hidden) pauseGame();
+  else last=performance.now();          // no dt jump after tab switch
+});
+addEventListener('pagehide', ()=>pauseGame());
 
 function toggleMute(){
   AudioSys.setMuted(!AudioSys.muted);
@@ -978,16 +1074,28 @@ $('resume-btn').addEventListener('click', resumeGame);
 $('restart-btn').addEventListener('click', startGame);
 $('restart-btn-pause').addEventListener('click', startGame);
 
-if (matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window)
-  document.body.classList.add('touch');
+if (isCoarse) document.body.classList.add('touch');
+/* no pull-refresh / pinch-zoom / long-press menu during play */
+document.addEventListener('gesturestart', e=>e.preventDefault());
+document.addEventListener('dblclick', e=>e.preventDefault());
+document.addEventListener('contextmenu', e=>{ if (isCoarse) e.preventDefault(); });
+document.addEventListener('touchmove', e=>e.preventDefault(), { passive:false });
 
+/* true multi-touch: each hold button tracks its own pointerIds, so one
+   finger can steer while another holds BOOST (and vice versa) */
 function bindHold(el, set){
-  const on=e=>{ e.preventDefault(); el.classList.add('active'); set(true); };
-  const off=e=>{ e.preventDefault(); el.classList.remove('active'); set(false); };
-  el.addEventListener('pointerdown',on);
+  const ids=new Set();
+  const sync=()=>{ el.classList.toggle('active', ids.size>0); set(ids.size>0); };
+  el.addEventListener('pointerdown', e=>{
+    e.preventDefault(); e.stopPropagation();
+    ids.add(e.pointerId);
+    try{ el.setPointerCapture(e.pointerId); }catch(_){}
+    sync();
+  });
+  const off=e=>{ if (ids.delete(e.pointerId)){ e.preventDefault(); sync(); } };
   el.addEventListener('pointerup',off);
   el.addEventListener('pointercancel',off);
-  el.addEventListener('pointerleave',off);
+  el.addEventListener('lostpointercapture',off);
 }
 bindHold($('boost-btn'), v=>touchBoost=v);
 bindHold($('brake-btn'), v=>touchBrake=v);
@@ -995,30 +1103,52 @@ bindHold($('brake-btn'), v=>touchBrake=v);
 let steerPointer=null, steerStartX=0, steerX=0;
 const cvs = renderer.domElement;
 cvs.addEventListener('pointerdown', e=>{
-  if (steerPointer!==null) return;
+  if (steerPointer!==null) return;          // extra fingers: buttons handle themselves
+  e.preventDefault();
   steerPointer=e.pointerId; steerStartX=e.clientX; steerX=e.clientX;
+  try{ cvs.setPointerCapture(e.pointerId); }catch(_){}
 });
 cvs.addEventListener('pointermove', e=>{
-  if (e.pointerId===steerPointer) steerX=e.clientX;
+  if (e.pointerId===steerPointer){ e.preventDefault(); steerX=e.clientX; }
 });
 const endSteer=e=>{ if (e.pointerId===steerPointer){ steerPointer=null; touchSteer=0; } };
 cvs.addEventListener('pointerup', endSteer);
 cvs.addEventListener('pointercancel', endSteer);
+cvs.addEventListener('lostpointercapture', endSteer);
 function readTouchSteer(){
   if (steerPointer===null) return 0;
   const dx=steerX-steerStartX;
-  if (Math.abs(dx)>14) return clamp(dx/75,-1,1);       // drag steering
+  /* drag distance for full lock scales with screen width/orientation:
+     short thumb travel in portrait, a bit more in wide landscape */
+  const fullLock = innerWidth<innerHeight ? clamp(innerWidth*0.17,52,72)
+                                           : clamp(innerWidth*0.11,64,96);
+  if (Math.abs(dx)>10) return clamp(dx/fullLock,-1,1);  // drag steering
   return steerX < innerWidth/2 ? -0.85 : 0.85;          // hold left/right half
 }
 
-addEventListener('resize', ()=>{
-  camera.aspect = innerWidth/innerHeight;
+let resizeQueued=false;
+function applyResize(){
+  resizeQueued=false;
+  const w=innerWidth, h=innerHeight;
+  if (!w || !h) return;
+  camera.aspect = w/h;
   camera.updateProjectionMatrix();
-  pixelCap = Math.min(window.devicePixelRatio||1, innerWidth<768 ? 1.25 : 1.5);
+  pixelCap = Math.min(window.devicePixelRatio||1, 1.5);
   pixelRatio = Math.min(pixelRatio, pixelCap);
   renderer.setPixelRatio(pixelRatio);
-  renderer.setSize(innerWidth, innerHeight);
+  renderer.setSize(w, h, false);       // CSS keeps canvas at 100% - no stretch
+}
+function queueResize(){                // coalesce bursts: no layout thrash
+  if (resizeQueued) return; resizeQueued=true;
+  requestAnimationFrame(applyResize);
+}
+addEventListener('resize', queueResize);
+addEventListener('orientationchange', ()=>{
+  queueResize();
+  setTimeout(queueResize, 120);        // some browsers settle size late
+  setTimeout(queueResize, 350);
 });
+if (window.visualViewport) visualViewport.addEventListener('resize', queueResize);
 
 /* ---------------- simulation ---------------- */
 function step(dt){
@@ -1123,7 +1253,7 @@ function step(dt){
 
 /* ---------------- presentation ---------------- */
 const _right=new THREE.Vector3(), _upv=new THREE.Vector3(), _fwd=new THREE.Vector3();
-let camLat=0, camLatVel=0, camBack=11.5, elapsed=0;
+let camLat=0, camLatVel=0, camBack=11.5, camH=4.35, elapsed=0;
 function present(dt){
   const d=S.d, w=biomeWeights(d), pal=blendedPalette(w);
   const baseY=elev(d), cx=centerX(d);
@@ -1151,19 +1281,25 @@ function present(dt){
 
   /* low chase camera */
   const portrait = camera.aspect<0.9;
+  const shortLand = !portrait && innerHeight<520;   // phone landscape
   /* spring-damped chase: lags in corners, settles without jitter */
   const camAcc = (S.lat*0.55-camLat)*30 - camLatVel*10.5;
   camLatVel += camAcc*dt; camLat += camLatVel*dt;
-  const backTarget = (portrait?15:11.5) + S.boostF*1.6;
+  /* portrait: pull back + up so jet, track and obstacles ahead all read;
+     short landscape: slightly closer/lower so the jet is not lost */
+  const backTarget = (portrait?16.5:shortLand?10.8:11.5) + S.boostF*1.6;
   camBack += (backTarget-camBack)*(1-Math.exp(-2.6*dt));
+  const hTarget = portrait?6.1:shortLand?4.0:4.35;
+  camH += (hTarget-camH)*(1-Math.exp(-2.6*dt));
   const camD=d-camBack;
   S.shake=Math.max(0,S.shake-dt*2.2);
   const boostShake = S.boostF*0.035;
   const shx=(Math.random()-0.5)*S.shake*0.55 + Math.sin(elapsed*43)*boostShake,
         shy=(Math.random()-0.5)*S.shake*0.4 + Math.cos(elapsed*37)*boostShake*0.7;
-  camera.position.set(centerX(camD)+camLat+shx, elev(camD)+(portrait?5.4:4.35)+bob*0.5+shy, -camD);
-  camera.lookAt(cx+S.lat*0.85, baseY+1.7, -(d+20));
-  const targetFov = 66 + 13*Math.pow(clamp(S.speed/1015,0,1),1.6);
+  camera.position.set(centerX(camD)+camLat+shx, elev(camD)+camH+bob*0.5+shy, -camD);
+  camera.lookAt(cx+S.lat*0.85, baseY+(portrait?1.45:1.7), -(d+(portrait?26:20)));
+  /* portrait gets a wider vertical FOV to compensate the narrow width */
+  const targetFov = (portrait?75:shortLand?64:66) + (portrait?10:13)*Math.pow(clamp(S.speed/1015,0,1),1.6);
   S.fov += (targetFov-S.fov)*(1-Math.exp(-3*dt));
   if (Math.abs(camera.fov-S.fov)>0.05){ camera.fov=S.fov; camera.updateProjectionMatrix(); }
 
@@ -1179,7 +1315,7 @@ function present(dt){
   skyMat.uniforms.glowI.value = 0.5*w[0]+0.85*(w[1]+w[2]);
   scene.fog.color.copy(pal.fog);
   scene.fog.near = 82*w[0]+112*w[1]+96*w[2];
-  scene.fog.far  = 385*w[0]+465*w[1]+425*w[2];
+  scene.fog.far  = (385*w[0]+465*w[1]+425*w[2])*fogScale;
   hemi.color.copy(pal.hemiSky); hemi.groundColor.copy(pal.hemiGround);
   hemi.intensity = 0.58*w[0]+0.68*w[1]+0.64*w[2];
   falls.material.opacity = 0.7+0.2*Math.sin(elapsed*5.2);   // waterfall shimmer
@@ -1265,7 +1401,8 @@ const FF=clamp(parseFloat(params.get('ff')||'1')||1,1,8); // debug fast-forward
 let last=performance.now(), frameEMA=16, frameCount=0, physAcc=0;
 function loop(now){
   requestAnimationFrame(loop);
-  const rawDt=clamp((now-last)/1000, 0, 0.25); // rAF ts can precede performance.now() last=now;
+  const rawDt=clamp((now-last)/1000, 0, 0.25); // rAF ts can precede performance.now()
+  last=now;
   let dt=Math.min(rawDt,0.05)*FF;   // physics dt clamped; countdown uses real time
   elapsed+=dt;
   if (S.mode==='countdown'){ stepCountdown(rawDt*FF); updateChunks(S.d); }
@@ -1281,7 +1418,8 @@ function loop(now){
     S.speed += (0-S.speed)*(1-Math.exp(-1.4*dt));
     updateChunks(S.d);
     S.overTimer+=dt;
-    if (S.overTimer>1.0) $('over-screen').classList.remove('hidden');
+    if (S.overTimer>1.0 && $('over-screen').classList.contains('hidden')){
+      $('over-screen').classList.remove('hidden'); syncOverlay(); }
   } else if (S.mode==='menu'){
     S.d += dt*9;                       // slow attract-mode glide behind the title
     S.lat = Math.sin(elapsed*0.35)*2.4;
@@ -1292,17 +1430,25 @@ function loop(now){
   AudioSys.update(S.speed, S.boosting, S.mode==='playing'||S.mode==='countdown');
   renderer.render(scene,camera);
 
-  /* adaptive quality: protect mobile frame rate */
-  frameEMA = frameEMA*0.95 + (dt*1000)*0.05;
-  if (++frameCount>150){
+  /* adaptive quality tiers from measured frame time: step pixel ratio
+     down (and trim fog/draw distance) under load, step back up when
+     there is headroom. Hysteresis + cooldown avoid oscillation. */
+  if (rawDt>0 && rawDt<0.2) frameEMA = frameEMA*0.94 + (rawDt*1000)*0.06;
+  if (++frameCount>=90){
     frameCount=0;
-    if (frameEMA>27 && pixelRatio>1.0){
-      pixelRatio=Math.max(1.0,pixelRatio-0.25);
+    if (frameEMA>24 && pixelRatio>1.0){
+      pixelRatio=Math.max(1.0, +(pixelRatio-0.25).toFixed(2));
       renderer.setPixelRatio(pixelRatio);
+      fogScale = pixelRatio<=1.0 ? 0.8 : 0.9;
+    } else if (frameEMA<13.5 && pixelRatio<pixelCap){
+      pixelRatio=Math.min(pixelCap, +(pixelRatio+0.25).toFixed(2));
+      renderer.setPixelRatio(pixelRatio);
+      fogScale = pixelRatio<=1.0 ? 0.8 : pixelRatio<1.25 ? 0.9 : 1;
     }
   }
 }
 updateChunks(S.d);
+syncOverlay();
 present(0.016);
 if (params.get('autostart')==='1') startGame();
 requestAnimationFrame(loop);
@@ -1318,6 +1464,7 @@ window.__nv1000 = { state:S, start:startGame,
     hull:Math.round(S.hull), score:Math.floor(S.score),
     sector:sectorInfo(S.d).name, chunks:chunkIndex.filter(v=>v!==null).length,
     lat:+S.lat.toFixed(2), latVel:+S.latVel.toFixed(2),
+    pixelRatio, fogScale, aspect:+camera.aspect.toFixed(3), fov:Math.round(camera.fov),
     countdownText:document.getElementById('countdown').textContent,
     countdownOpacity:getComputedStyle(document.getElementById('countdown')).opacity }) };
 </script>
