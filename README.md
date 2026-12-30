@@ -109,12 +109,16 @@ Built mobile-first, in a single `index.html`:
   behind you, so nothing accumulates and there are no seams or gaps.
 - **Instancing everywhere**: rock spires, pine trees, shrubs, arches,
   wreckage, waterfalls, obstacles, warning markers and boost cells are
-  each a single `InstancedMesh` (roughly 50 draw calls total).
+  each a single `InstancedMesh` (roughly 60 draw calls total).
 - **Smooth colour-blended terrain** with low-frequency variation only —
   no noise textures, no speckle, no world particles. The only effects
   are the three exhaust-trail ribbons and subtle speed lines at boost.
-- **No heavy postprocessing** — just ACES tone mapping and fog; the sky
-  is a two-colour gradient shader.
+- **No heavy postprocessing** — ACES tone mapping with per-biome
+  exposure, fog, a gradient sky shader (horizon haze, smooth cloud
+  strata, sun/moon glow), two parallax mountain-silhouette layers,
+  strata-banded rock, arch banners, animated river/waterfall bands,
+  layered exhaust trails with boost wingtip trails, and a soft
+  radial-gradient blob shadow. All procedural, no textures/speckle.
 - Deterministic per-chunk seeding, so the world is consistent as
   chunks recycle; obstacles are capped at two per 40 m chunk with a
   guaranteed gap, and boost cells are deliberately rare.
